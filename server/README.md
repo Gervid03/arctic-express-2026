@@ -41,8 +41,8 @@ A **plan** (Basic / Plus / Pro) is how many projects of each tier a human can ha
 | Plan | Price | Scout | Hunter | Concierge |
 |---|---|---|---|---|
 | Basic | €0 | 3 | – | – |
-| Plus | €4.99/mo | unlimited | 3 | – |
-| Pro | €12.99/mo | unlimited | 10 | 3 |
+| Plus | €2.99/mo | unlimited | 3 | – |
+| Pro | €7.99/mo | unlimited | 10 | 3 |
 
 A higher slot can host a lower tier. Archiving a project frees its slot. On a downgrade, the newest
 projects are moved down until everything fits. Plus starts with a **7-day free trial** on the first
@@ -53,13 +53,21 @@ an instance, so it is not billed monthly; when the pass ends the project falls b
 
 | Pass | 30 days | 90 days |
 |---|---|---|
-| Scout | €1 (10 credits) | €2.50 (25) |
-| Hunter | €3 (30) | €7.50 (75) |
-| Concierge | €8 (80) | €20 (200) |
+| Scout | €0.50 (5 credits), wallet only | €1 (10), wallet only |
+| Hunter | €2 (20) | €4 (40) |
+| Concierge | €5 (50) | €10 (100) |
 
 Pay by card (`POST /api/projects/{id}/checkout`) or instantly from the wallet
 (`POST /api/projects/{id}/purchase`). Upgrading an active pass charges the difference and starts a new term;
 `"extend": true` adds days to the same tier.
+
+**How the prices were set.** Keenable bills $4 per 1,000 searches or page reads; Monitors are free (up to 100
+active). A chat turn is about one search plus eight page reads. Typical use per project: scout ~45 requests
+(≈ €0.17), hunter ~200 (≈ €0.75, incl. Time Machine history), concierge ~600 (≈ €2.20), with tracking running on
+Monitors. CREEM takes 3.9% + ~€0.37 per card payment and has a €1 minimum, so scout passes are wallet-only and
+small purchases are cheaper through one wallet top-up. 90 days costs 2× because the search cost is up front.
+The worst case (every search budget used, tracking by polling) costs more than the price: budgets are caps, not
+the expected use.
 
 **CREEM products:** `plan_plus_monthly`, `plan_pro_monthly` (subscriptions), `wallet_credits_100`
 (€10 per 100 credits, bought in any multiple via CREEM `units`), six `project_{tier}_{30|90}d` passes and
@@ -74,7 +82,7 @@ from CREEM's customer-credits entries.
 |---|---|---|
 | Humans | Plan slots (above). | Subscriptions, free trial, upgrades with proration, customer portal |
 | Humans and agents | Project passes (above), by card or wallet credits (1 credit = €0.10). A human tops up the wallet in multiples of 100 credits and sets a per-project spend limit for agents. | One-time checkout, `units`, customer credits |
-| Sellers | €10 per 100 sponsored deliveries: 1 credit per (offer, project), labeled "Sponsored", never mixed into the ranking, never shown to concierge. | One-time checkout + customer credits (+ ledger entries for the dashboard) |
+| Sellers | €5 per 100 sponsored deliveries: 1 credit per (offer, project), labeled "Sponsored", never mixed into the ranking, never shown to concierge. | One-time checkout + customer credits (+ ledger entries for the dashboard) |
 
 Sponsored products are screened by the shopper's agent before delivery. Seller-provided product facts are checked
 against each project's hard requirements, weighted soft preferences, intent priorities, exclusions and ad controls.

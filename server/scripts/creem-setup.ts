@@ -2,6 +2,7 @@
  * Creates the CREEM products this server sells and writes their ids to creem.products.json.
  *
  *   npm run creem:setup                 # uses CREEM_API_KEY from .env
+ *   npm run creem:setup -- --sync       # re-send existing products after a price change
  *   npm run creem:setup -- --sandbox    # first creates a keyless CREEM test sandbox
  *
  * --sandbox calls POST https://test-api.creem.io/v1/sandboxes (no signup). It prints a
@@ -46,7 +47,13 @@ async function main() {
   const products: Partial<Record<ProductKey, string>> = existing.products ?? {};
 
   for (const spec of Object.values(CATALOG)) {
-    if (products[spec.key]) {
+    // CREEM's minimum price is €1; cheaper items (scout passes) are sold for wallet credits only.
+    if (spec.priceCents < 100) {
+      console.log(`- ${spec.key} skipped: ${spec.priceCents} cents is below CREEM's minimum (wallet only)`);
+      continue;
+    }
+    // --sync re-sends existing products (CREEM upserts by external_id) so price or text changes apply.
+    if (products[spec.key] && !process.argv.includes("--sync")) {
       console.log(`✓ ${spec.key} already exists (${products[spec.key]})`);
       continue;
     }
@@ -68,8 +75,9 @@ async function main() {
     });
     const json = (await res.json()) as { id?: string };
     if (!res.ok || !json.id) throw new Error(`creating ${spec.key} failed (${res.status}): ${JSON.stringify(json)}`);
+    const had = products[spec.key];
     products[spec.key] = json.id;
-    console.log(`+ ${spec.key} → ${json.id}`);
+    console.log(had ? `↻ ${spec.key} → ${json.id}${had === json.id ? "" : ` (was ${had})`} at ${spec.priceCents} cents` : `+ ${spec.key} → ${json.id}`);
     // Save after every product so a later failure doesn't lose ids.
     writeFileSync(outFile, JSON.stringify({ base, createdAt: new Date().toISOString(), products }, null, 2) + "\n");
   }

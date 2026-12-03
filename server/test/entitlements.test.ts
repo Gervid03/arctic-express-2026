@@ -29,8 +29,9 @@ describe("slots", () => {
 
 describe("prices", () => {
   it("charges only the difference on upgrade", () => {
-    expect(upgradeCost(null, "hunter")).toBe(30);
-    expect(upgradeCost("hunter", "concierge")).toBe(50);
+    expect(upgradeCost(null, "hunter")).toBe(20);
+    expect(upgradeCost("hunter", "concierge")).toBe(30);
+    expect(upgradeCost(null, "concierge", 90)).toBe(100);
     expect(upgradeCost("concierge", "hunter")).toBe(0);
   });
   it("picks the higher tier", () => {

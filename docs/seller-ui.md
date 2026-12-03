@@ -5,7 +5,7 @@ offers and the ads dashboard. Shopper screens are in [`api-for-ui.md`](api-for-u
 apply here too (Bearer auth, money in cents, `{"error": {...}}` errors).
 
 ## What a seller buys
-- **Sponsored deliveries.** €10 buys 100 credits. One credit = one offer shown to one shopping project. Showing
+- **Sponsored deliveries.** €5 buys 100 credits (€0.05 per delivery). One credit = one offer shown to one shopping project. Showing
   the same offer to the same project again is free.
 - An offer is only shown when it fits the shopper's project: category or keywords, and the shopper's hard
   requirements (budget, size, shipping country…). Sellers describe **product facts**; they cannot pick shopper
@@ -21,7 +21,7 @@ Any signed-in human (`POST /api/auth/login`) can open a seller profile.
 - `POST /api/sellers` `{"name": "Fjell Outlet", "website": "https://fjell.example"}` → 201.
 
 ### 2. Buy credits
-- Button "Buy 100 deliveries (€10)": `POST /api/sellers/me/checkout` `{}` (or `{"units": 3}` for 300 / €30)
+- Button "Buy 100 deliveries (€5)": `POST /api/sellers/me/checkout` `{}` (or `{"units": 3}` for 300 / €15)
   → `{"payment_id", "checkout_url", "short_url", "amount_cents"}`.
 - Open `checkout_url` in a new tab. Test card: `4111 1111 1111 1111`, any future date, any CVC.
 - When the seller comes back: `POST /api/billing/payments/:payment_id/sync`, then refetch the dashboard.
@@ -65,7 +65,7 @@ Any signed-in human (`POST /api/auth/login`) can open a seller profile.
 }
 ```
 Suggested layout:
-- **KPI tiles:** balance (credits, and €: `balance_credits × €0.10`), deliveries, credits spent, reach now.
+- **KPI tiles:** balance (credits, and €: `balance_credits × €0.05`), deliveries, credits spent, reach now.
 - **Offers table:** title, category, price, active toggle, deliveries, last delivery, "matches N shoppers now".
   `matching_projects_now: 0` → hint "add facts or lower the price to reach more shoppers".
 - **Demand chart:** bars per category (`demand[].projects`), with the average budget as a label. Shows sellers what

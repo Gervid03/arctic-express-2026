@@ -78,12 +78,19 @@ export interface PlanInfo {
 
 export const PLAN_INFO: Record<Plan, PlanInfo> = {
   free: { name: "Basic", slots: { scout: 3, hunter: 0, concierge: 0 }, priceCents: 0, productKey: null, trialDays: 0 },
-  plus: { name: "Plus", slots: { scout: null, hunter: 3, concierge: 0 }, priceCents: 499, productKey: "plan_plus_monthly", trialDays: 7 },
-  pro: { name: "Pro", slots: { scout: null, hunter: 10, concierge: 3 }, priceCents: 1299, productKey: "plan_pro_monthly", trialDays: 0 },
+  plus: { name: "Plus", slots: { scout: null, hunter: 3, concierge: 0 }, priceCents: 299, productKey: "plan_plus_monthly", trialDays: 7 },
+  pro: { name: "Pro", slots: { scout: null, hunter: 10, concierge: 3 }, priceCents: 799, productKey: "plan_pro_monthly", trialDays: 0 },
 };
 
 /** Wallet price (credits) to unlock a tier for one project. 1 credit = €0.10. */
-export const TIER_CREDIT_PRICE: Record<Tier, number> = { scout: 10, hunter: 30, concierge: 80 };
+/**
+ * 30-day pass prices in credits (1 credit = €0.10). Sized from Keenable costs ($4 per 1,000 searches or
+ * pages, Monitors free): a typical scout project is ~45 requests (≈ €0.17), hunter ~200 (≈ €0.75),
+ * concierge ~600 (≈ €2.20), with tracking on Keenable Monitors.
+ */
+export const TIER_CREDIT_PRICE: Record<Tier, number> = { scout: 5, hunter: 20, concierge: 50 };
+/** Card payments cost 3.9% + ~€0.37 at CREEM, so passes below this are sold for wallet credits only. */
+export const MIN_CARD_PASS_CENTS = 200;
 export const CREDIT_VALUE_CENTS = 10;
 
 export const tierRank = (t: Tier | null | undefined) => (t ? TIERS.indexOf(t) + 1 : 0);
@@ -101,9 +108,9 @@ export const PASS_TERMS = [30, 90] as const;
 export type PassTerm = (typeof PASS_TERMS)[number];
 export const isPassTerm = (n: unknown): n is PassTerm => PASS_TERMS.includes(n as PassTerm);
 
-/** Wallet price of a pass. 90 days costs 2.5× the 30-day price. */
+/** Wallet price of a pass. 90 days costs 2× the 30-day price (search costs come up front). */
 export function passPriceCredits(tier: Tier, term: PassTerm): number {
-  return term === 30 ? TIER_CREDIT_PRICE[tier] : Math.round(TIER_CREDIT_PRICE[tier] * 2.5);
+  return term === 30 ? TIER_CREDIT_PRICE[tier] : TIER_CREDIT_PRICE[tier] * 2;
 }
 
 /**
