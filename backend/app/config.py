@@ -12,7 +12,7 @@ load_dotenv(BACKEND.parent / ".env")
 
 DB_PATH = os.getenv("DB_PATH", str(BACKEND / "data" / "arctic.db"))
 ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
-MODEL = os.getenv("AGENT_MODEL", "claude-opus-5-5")  # Opus reads preferences far more richly (the visible tags)
+MODEL = os.getenv("AGENT_MODEL", "claude-sonnet-5-5")
 EFFORT = os.getenv("AGENT_EFFORT", "low")
 MAX_TOOL_ITERATIONS = int(os.getenv("AGENT_MAX_ITERATIONS", "24"))
 
