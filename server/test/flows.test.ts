@@ -123,7 +123,7 @@ describe("wallet: agents pay per project", () => {
     expect(over.status).toBe(402);
     expect(over.body.error).toMatchObject({ code: "budget_exceeded", cost_credits: 30, spent_on_project: 20, limit: 40 });
 
-    // A 90-day pass costs 2.5x; extending the active hunter pass needs extend: true.
+    // A 90-day pass costs 2x; extending the active hunter pass needs extend: true.
     await t.api("PATCH", "/api/wallet", { key: hkey, body: { agent_spend_limit_per_project: 200 } });
     const before = new Date((await t.api("GET", `/api/projects/${p.id}`, { key: agentKey })).body.pass.until).getTime();
     const ext = await t.api("POST", `/api/projects/${p.id}/purchase`, { key: agentKey, body: { tier: "hunter", term_days: 90, extend: true } });
