@@ -54,6 +54,18 @@ export type Conditions = {
   hard: Record<string, unknown>;
   /** Nice to have; affects ranking only. e.g. color, waterproof */
   soft: Record<string, unknown>;
+  /** Purchase context and priorities inferred by the agent, e.g. deadline, priority, risk_tolerance. */
+  intent?: Record<string, unknown>;
+  /** Product traits or sellers the shopper explicitly wants excluded. */
+  avoid?: unknown[];
+  /** Per-project controls for paid placements. */
+  ad_preferences?: {
+    enabled?: boolean;
+    only_verified?: boolean;
+    only_verified_discounts?: boolean;
+    blocked_sellers?: string[];
+    blocked_attributes?: string[];
+  };
 };
 
 export const projects = pgTable(
@@ -232,7 +244,13 @@ export const offers = pgTable("offers", {
   currency: text("currency").notNull().default("EUR"),
   category: text("category"),
   keywords: jsonb("keywords").$type<string[]>().notNull().default([]),
+  /** Objective product facts. Sellers describe products; they do not choose user traits to target. */
+  attributes: jsonb("attributes").$type<Record<string, unknown>>().notNull().default({}),
   discountNote: text("discount_note"),
+  verificationStatus: text("verification_status").$type<"unverified" | "verified" | "rejected" | "stale">().notNull().default("unverified"),
+  verifiedAt: ts("verified_at"),
+  verifiedPriceCents: integer("verified_price_cents"),
+  verificationSourceUrl: text("verification_source_url"),
   active: boolean("active").notNull().default(true),
   createdAt: createdAt(),
 });

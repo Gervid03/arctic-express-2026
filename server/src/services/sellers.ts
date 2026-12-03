@@ -4,6 +4,7 @@ import { offerImpressions, offers, projects, sellers, type Offer, type Project, 
 import { ENTITLEMENTS, maxTier } from "../domain/entitlements";
 import { ApiError, badRequest, notFound } from "../domain/errors";
 import { newId } from "../domain/ids";
+import { evaluateAd, type AdMatch } from "../domain/ad-matching";
 import type { Caller, Ctx } from "./context";
 
 export const SELLER_ACCOUNT_NAME = "seller-ads";
@@ -52,9 +53,25 @@ export async function fundSeller(ctx: Ctx, sellerId: string, customerId: string,
 export async function createOffer(
   ctx: Ctx,
   seller: Seller,
-  input: { title: string; url: string; price_cents: number; currency?: string; image_url?: string; category?: string; keywords?: string[]; discount_note?: string },
+  input: {
+    title: string;
+    url: string;
+    price_cents: number;
+    currency?: string;
+    image_url?: string;
+    category?: string;
+    keywords?: string[];
+    attributes?: Record<string, unknown>;
+    discount_note?: string;
+  },
 ) {
-  if (!input.title || !input.url || !Number.isInteger(input.price_cents)) throw badRequest("title, url and integer price_cents are required");
+  if (!input.title || !input.url || !Number.isInteger(input.price_cents) || input.price_cents <= 0)
+    throw badRequest("title, url and positive integer price_cents are required");
+  try {
+    new URL(input.url);
+  } catch {
+    throw badRequest("url must be an absolute URL");
+  }
   const [o] = await ctx.db
     .insert(offers)
     .values({
@@ -67,6 +84,7 @@ export async function createOffer(
       imageUrl: input.image_url ?? null,
       category: input.category?.toLowerCase() ?? null,
       keywords: (input.keywords ?? []).map((k) => k.toLowerCase()),
+      attributes: input.attributes ?? {},
       discountNote: input.discount_note ?? null,
     })
     .returning();
@@ -77,27 +95,25 @@ export async function listOffers(ctx: Ctx, seller: Seller) {
   return ctx.db.select().from(offers).where(eq(offers.sellerId, seller.id)).orderBy(desc(offers.createdAt));
 }
 
-export async function updateOffer(ctx: Ctx, seller: Seller, offerId: string, patch: { active?: boolean; price_cents?: number; discount_note?: string }) {
+export async function updateOffer(
+  ctx: Ctx,
+  seller: Seller,
+  offerId: string,
+  patch: { active?: boolean; price_cents?: number; discount_note?: string; attributes?: Record<string, unknown> },
+) {
+  if (patch.price_cents !== undefined && (!Number.isInteger(patch.price_cents) || patch.price_cents <= 0)) throw badRequest("price_cents must be a positive integer");
   const [o] = await ctx.db
     .update(offers)
     .set({
       ...(patch.active !== undefined && { active: patch.active }),
       ...(patch.price_cents !== undefined && { priceCents: patch.price_cents }),
       ...(patch.discount_note !== undefined && { discountNote: patch.discount_note }),
+      ...(patch.attributes !== undefined && { attributes: patch.attributes, verificationStatus: "unverified" as const, verifiedAt: null }),
     })
     .where(and(eq(offers.id, offerId), eq(offers.sellerId, seller.id)))
     .returning();
   if (!o) throw notFound("Offer");
   return o;
-}
-
-function offerMatches(offer: Offer, project: Project) {
-  const text = `${project.title} ${project.request ?? ""} ${project.category ?? ""}`.toLowerCase();
-  const categoryHit = offer.category && project.category && offer.category === project.category.toLowerCase();
-  const keywordHit = offer.keywords.some((k) => text.includes(k));
-  if (!categoryHit && !keywordHit) return false;
-  const max = project.conditions.hard.max_price_cents;
-  return typeof max !== "number" || offer.priceCents <= max;
 }
 
 /**
@@ -111,7 +127,9 @@ export async function sponsoredFor(ctx: Ctx, project: Project, slots: number) {
     .from(offers)
     .innerJoin(sellers, eq(offers.sellerId, sellers.id))
     .where(and(eq(offers.active, true), eq(sellers.status, "active")));
-  const matching = rows.filter((r) => offerMatches(r.offer, project));
+  const matching = rows
+    .map((row) => ({ ...row, match: evaluateAd(row.offer, row.seller, project) }))
+    .filter((row) => row.match.eligible);
   if (!matching.length) return [];
 
   const seen = new Set(
@@ -122,14 +140,27 @@ export async function sponsoredFor(ctx: Ctx, project: Project, slots: number) {
         .where(and(eq(offerImpressions.projectId, project.id), inArray(offerImpressions.offerId, matching.map((m) => m.offer.id))))
     ).map((r) => r.offerId),
   );
-  // Already-paid offers first (free to show again), then new ones.
-  matching.sort((a, b) => Number(seen.has(b.offer.id)) - Number(seen.has(a.offer.id)));
+  const impressionRows = await ctx.db
+    .select({ offerId: offerImpressions.offerId, deliveries: sql<number>`count(*)::int` })
+    .from(offerImpressions)
+    .where(inArray(offerImpressions.offerId, matching.map((m) => m.offer.id)))
+    .groupBy(offerImpressions.offerId);
+  const deliveryCount = new Map(impressionRows.map((row) => [row.offerId, row.deliveries]));
+  // Preference fit dominates; a small delivery-count penalty gives equally relevant sellers a fair rotation.
+  matching.sort((a, b) => {
+    const aScore = a.match.score - Math.min(0.15, (deliveryCount.get(a.offer.id) ?? 0) * 0.01);
+    const bScore = b.match.score - Math.min(0.15, (deliveryCount.get(b.offer.id) ?? 0) * 0.01);
+    return bScore - aScore || a.offer.createdAt.getTime() - b.offer.createdAt.getTime();
+  });
 
-  const shown: { offer: Offer; seller: Seller }[] = [];
+  const shown: { offer: Offer; seller: Seller; match: AdMatch }[] = [];
+  const shownSellers = new Set<string>();
   for (const m of matching) {
     if (shown.length >= slots) break;
+    if (shownSellers.has(m.seller.id)) continue;
     if (seen.has(m.offer.id)) {
       shown.push(m);
+      shownSellers.add(m.seller.id);
       continue;
     }
     if (!m.seller.creditAccountId) continue;
@@ -141,12 +172,14 @@ export async function sponsoredFor(ctx: Ctx, project: Project, slots: number) {
       .returning();
     if (!imp) {
       shown.push(m); // a concurrent request already charged it
+      shownSellers.add(m.seller.id);
       continue;
     }
     try {
       const { transactionId } = await ctx.creem.debit(m.seller.creditAccountId, CREDITS_PER_IMPRESSION, `Sponsored delivery to ${project.id}`, key);
       await ctx.db.update(offerImpressions).set({ creemTransactionId: transactionId }).where(eq(offerImpressions.id, imp.id));
       shown.push(m);
+      shownSellers.add(m.seller.id);
     } catch (e) {
       await ctx.db.delete(offerImpressions).where(eq(offerImpressions.id, imp.id));
       if (e instanceof InsufficientCreditsError) {
@@ -156,7 +189,7 @@ export async function sponsoredFor(ctx: Ctx, project: Project, slots: number) {
       throw e;
     }
   }
-  return shown.map(({ offer, seller }) => ({
+  return shown.map(({ offer, seller, match }) => ({
     id: offer.id,
     sponsored: true,
     label: "Sponsored",
@@ -167,6 +200,16 @@ export async function sponsoredFor(ctx: Ctx, project: Project, slots: number) {
     price_cents: offer.priceCents,
     currency: offer.currency,
     discount_note: offer.discountNote,
+    match_score: match.score,
+    matched: match.matched,
+    not_matched: match.notMatched,
+    violated: match.violated,
+    reason: match.reason,
+    verification: {
+      status: offer.verificationStatus,
+      verified_at: offer.verifiedAt,
+      source_url: offer.verificationSourceUrl,
+    },
     note: "Paid placement. Not part of the agent's own ranking.",
   }));
 }
@@ -213,7 +256,7 @@ export async function sellerDashboard(ctx: Ctx, s: Seller) {
       credits_spent: deliveries * CREDITS_PER_IMPRESSION,
       last_delivery_at: st?.last ? new Date(st.last).toISOString() : null,
       // Ad-eligible active projects this offer matches right now (seen or not).
-      matching_projects_now: reachable.filter((p) => offerMatches(o, p)).length,
+      matching_projects_now: reachable.filter((p) => evaluateAd(o, s, p).eligible).length,
     };
   });
 

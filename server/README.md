@@ -59,6 +59,11 @@ from CREEM's customer-credits entries.
 | Agents | Use their human's slots; otherwise wallet credits per project: scout 10, hunter 30, concierge 80 (1 credit = €0.10). Upgrades charge the difference. A human tops up once (€20 = 200 credits) and sets a per-project spend limit. | One-time checkout + customer credits |
 | Sellers | €10 per 100 sponsored deliveries: 1 credit per (offer, project), labeled "Sponsored", never mixed into the ranking, never shown to concierge. | One-time checkout + customer credits (+ ledger entries for the dashboard) |
 
+Sponsored products are screened by the shopper's agent before delivery. Seller-provided product facts are checked
+against each project's hard requirements, weighted soft preferences, intent priorities, exclusions and ad controls.
+Hard failures are never shown or charged. Matching ads expose their score and reasons, rotate fairly, and are
+limited to one result per seller. Sellers can buy placement, but never the organic ranking.
+
 Effective project tier = `max(slot tier, tier bought with credits)`.
 
 Tracking limits keep costs bounded: hunter checks daily for 14 days (≤ 5 items), concierge twice a day

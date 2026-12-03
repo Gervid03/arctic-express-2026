@@ -206,7 +206,14 @@ describe("sellers: sponsored offers paid with credits", () => {
     expect((await t.api("GET", "/api/sellers/me", { key: skey })).body.balance_credits).toBe(100);
     await t.api("POST", "/api/sellers/me/offers", {
       key: skey,
-      body: { title: "Fjell Parka −20%", url: "https://fjell.example/parka", price_cents: 11900, category: "jacket", keywords: ["jacket", "parka"] },
+      body: {
+        title: "Fjell Parka −20%",
+        url: "https://fjell.example/parka",
+        price_cents: 11900,
+        category: "jacket",
+        keywords: ["jacket", "parka"],
+        attributes: { warmth: "arctic", color: "blue", waterproof: true, ships_to: ["FI", "SE"] },
+      },
     });
 
     const key = await human();
@@ -216,8 +223,22 @@ describe("sellers: sponsored offers paid with credits", () => {
       const list = (await t.api("GET", `/api/projects/${p.id}/candidates`, { key })).body;
       expect(list.sponsored).toHaveLength(1);
       expect(list.sponsored[0]).toMatchObject({ sponsored: true, label: "Sponsored", sponsor: "Fjell Outlet" });
+      expect(list.sponsored[0].match_score).toBeGreaterThan(0.5);
+      expect(list.sponsored[0].matched).toEqual(expect.arrayContaining(["max_price_cents", "warmth"]));
+      expect(list.sponsored[0].reason).toContain("Matches");
       expect(list.candidates.every((c: any) => c.sponsored === false)).toBe(true);
     }
+    expect((await t.api("GET", "/api/sellers/me", { key: skey })).body.balance_credits).toBe(99);
+
+    // The shopper's agent can opt this project out of paid placements.
+    await t.api("PATCH", `/api/projects/${p.id}`, {
+      key,
+      body: { conditions: { ad_preferences: { enabled: false } } },
+    });
+    const afterOptOutChat = (await t.api("POST", `/api/projects/${p.id}/chat`, { key, body: { message: "blue if possible" } })).body;
+    expect(afterOptOutChat.conditions.ad_preferences).toEqual({ enabled: false });
+    expect(afterOptOutChat.sponsored).toHaveLength(0);
+    expect((await t.api("GET", `/api/projects/${p.id}/candidates`, { key })).body.sponsored).toHaveLength(0);
     expect((await t.api("GET", "/api/sellers/me", { key: skey })).body.balance_credits).toBe(99);
 
     // An offer above the shopper's budget is not shown (and not charged).
@@ -240,8 +261,8 @@ describe("sellers: sponsored offers paid with credits", () => {
     expect(dash.totals).toMatchObject({ deliveries: 1, credits_spent: 1, active_offers: 1 });
     expect(dash.offers[0]).toMatchObject({ deliveries: 1, credits_spent: 1 });
     expect(dash.offers[0].last_delivery_at).toBeTruthy();
-    // Reach: the €150 jacket project only (€100 is over budget, concierge sees no ads).
-    expect(dash.offers[0].matching_projects_now).toBe(1);
+    // Reach honors the shopper's opt-out; the other projects are over budget or concierge.
+    expect(dash.offers[0].matching_projects_now).toBe(0);
     expect(dash.by_category).toEqual([{ category: "jacket", offers: 1, deliveries: 1 }]);
     expect(dash.ledger_source).toBe("creem");
     expect(dash.ledger.map((e: any) => [e.side, e.amount])).toEqual([["debit", 1], ["credit", 100]]);

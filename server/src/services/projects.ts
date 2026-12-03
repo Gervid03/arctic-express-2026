@@ -269,8 +269,13 @@ export async function updateProject(
 ) {
   const conditions = patch.conditions
     ? patch.replace_conditions
-      ? { hard: patch.conditions.hard ?? {}, soft: patch.conditions.soft ?? {} }
-      : { hard: { ...project.conditions.hard, ...patch.conditions.hard }, soft: { ...project.conditions.soft, ...patch.conditions.soft } }
+      ? { hard: patch.conditions.hard ?? {}, soft: patch.conditions.soft ?? {}, intent: patch.conditions.intent, avoid: patch.conditions.avoid, ad_preferences: patch.conditions.ad_preferences }
+      : {
+          ...project.conditions,
+          ...patch.conditions,
+          hard: { ...project.conditions.hard, ...patch.conditions.hard },
+          soft: { ...project.conditions.soft, ...patch.conditions.soft },
+        }
     : undefined;
   // Re-opening an archived project needs its slot back.
   if (patch.status === "active" && project.status === "archived" && project.slotTier) {
@@ -397,9 +402,17 @@ export async function chat(ctx: Ctx, caller: Caller, project: Project, input: { 
   });
 
   await upsertCandidates(ctx, project.id, out.candidates.slice(0, ent.maxCandidates));
+  // The shopping agent owns hard/soft extraction. Preserve server-side project controls when an
+  // older agent implementation returns only those two buckets.
+  const nextConditions: Conditions = {
+    ...project.conditions,
+    ...out.conditions,
+    hard: out.conditions.hard,
+    soft: out.conditions.soft,
+  };
   await ctx.db
     .update(projects)
-    .set({ conditions: out.conditions, category: out.category?.toLowerCase() ?? project.category, updatedAt: new Date() })
+    .set({ conditions: nextConditions, category: out.category?.toLowerCase() ?? project.category, updatedAt: new Date() })
     .where(eq(projects.id, project.id));
   await ctx.db.insert(messages).values({
     id: newId("msg"),
@@ -419,7 +432,7 @@ export async function chat(ctx: Ctx, caller: Caller, project: Project, input: { 
 
   const fresh = await loadProject(ctx, caller, project.id);
   const list = await listCandidates(ctx, caller, fresh);
-  return { reply: out.reply, questions: out.questions ?? [], conditions: out.conditions, category: fresh.category, ...list, usage: out.usage ?? null };
+  return { reply: out.reply, questions: out.questions ?? [], conditions: nextConditions, category: fresh.category, ...list, usage: out.usage ?? null };
 }
 
 export async function listCandidates(ctx: Ctx, caller: Caller, project: Project, opts: { includeRejected?: boolean } = {}) {
