@@ -10,12 +10,11 @@ docs.keenable.ai (index: docs.keenable.ai/llms.txt; full docs: `scripts/fetch-do
 | Pages about a topic, ranked, with excerpts | **Search** `POST /v1/search` | keyless or key |
 | A URL as clean markdown, or only the part a prompt asks for | **Fetch** `POST /v1/fetch` (up to 20 URLs a call) | keyless or key |
 | A **table** built from live web results, from one SQL query | **SELECT** (MCP server `https://select.keenable.ai/mcp`) | free Keenable account; $0.10 per successful query |
-| The web **as it was on a past date** (no later page can appear) | **Time Machine** `POST /v1/time-machine/{search,fetch,versions}` | key, **Early Access: must be switched on for the org**, else `403 Feature not enabled` |
+| The web **as it was on a past date** (no later page can appear) | **Time Machine** `POST /v1/time-machine/{search,fetch,versions}` | key, Early Access: **switched on for our org (3.12, 12:54)** |
 | New pages about a topic, or changes to one page, as they appear | **Monitors** `/v1/monitors` (webhook, schedule or MCP) | key; **free for now**, up to 100 active |
 | Pay per call with no account | **x402**: USDC on Base, $0.01 per search or fetch | wallet |
 
-**Ask the Keenable team (workshop 11:30, or their Discord channel) to turn on Time Machine for our org** before
-building on it.
+Time Machine is **on for our org** (checked 3.12 12:54: search, fetch and versions all answer).
 
 ## Keyless (no account)
 ```bash
@@ -63,6 +62,10 @@ app.keenable.ai/select/start. Recipe: "enrich a list with web data in one SELECT
 - `POST /v1/time-machine/search` with `as_of`: searches the web as Keenable captured it then.
 - `POST /v1/time-machine/fetch`: up to 10 pages as they were at `as_of`.
 - `POST /v1/time-machine/versions`: when Keenable captured one page ($0).
+- Shapes that work (checked 12:54): `as_of` must be RFC 3339 **with a time zone** (`"2026-06-01T00:00:00Z"`, a
+  bare date is a 400). `fetch` takes `"urls": [...]` (up to 10; `"url"` is rejected), and a page Keenable hadn't
+  captured by then comes back with `"status": "not_captured"`. `versions` is a **POST** with `{"url": ...}`, newest
+  capture first. A shop's product page may have a single capture; a big shop's home page has dozens.
 - $4 per 1,000 searches or pages; 20 requests a second; cost in each response's `usage.total`.
 - What it enables: price history of a competitor's pricing page; **leak-free backtests** (an agent that only
   sees what was knowable on a date).
