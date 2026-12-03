@@ -391,11 +391,13 @@ class Turn:
 
         @beta_tool
         def add_note(product_id: int, text: str) -> str:
-            """Attach a question of yours to one candidate, e.g. "This is your only long coat. Is the length why it survived?"
+            """Attach a note of yours to one candidate: how it sits against their preferences and what it tests
+            ("Fits: wool, under €40. Tests: is ankle length fine?"), or a question ("This is your only long coat. Is
+            the length why it survived?").
 
             Args:
                 product_id: The product id.
-                text: The question.
+                text: The note or question.
             """
             def run():
                 n = services.add_note(t.project_id, product_id, "agent", text)

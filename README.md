@@ -25,7 +25,7 @@ and this repo, public. Planning notes live in docs/. -->
 
 ## How it works
 Two servers, one demo:
-- **`backend/`** (Python, FastAPI): the research agent (Claude Sonnet 5.5 with tools over Keenable search, page reads,
+- **`backend/`** (Python, FastAPI): the research agent (Claude Opus 5.5 with tools over Keenable search, page reads,
   Time Machine and monitors), the shopper web app at `/`, the seller page at `/seller`, and MCP at `/mcp` so anyone's
   own AI agent can use the same service. Spec: [`docs/backend-spec.md`](docs/backend-spec.md).
 - **`server/`** (TypeScript, Hono): plans, wallet, project passes, sellers' ad credits and CREEM checkouts. It matches
@@ -62,7 +62,7 @@ Offline tests: `cd backend && uv run pytest -q` · `cd server && npm test`.
 <!-- The rules require crediting open-source libraries, APIs and pre-trained models. -->
 - [CREEM](https://creem.io): payments, Merchant of Record
 - [Keenable](https://keenable.ai): web search and fetch for agents, Time Machine, page monitors
-- [Claude](https://www.anthropic.com) (Anthropic API, Claude Sonnet 5.5): the research agent
+- [Claude](https://www.anthropic.com) (Anthropic API, Claude Opus 5.5): the research agent
 - [Verda](https://verda.com): hosting (CPU instance, Helsinki)
 - Python: FastAPI, Uvicorn, the Anthropic Python SDK, the MCP Python SDK, APScheduler, httpx, python-dotenv
 - TypeScript: see `server/package.json`
