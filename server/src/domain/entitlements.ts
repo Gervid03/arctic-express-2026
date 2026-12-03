@@ -77,7 +77,7 @@ export interface PlanInfo {
 }
 
 export const PLAN_INFO: Record<Plan, PlanInfo> = {
-  free: { name: "Free", slots: { scout: 3, hunter: 0, concierge: 0 }, priceCents: 0, productKey: null, trialDays: 0 },
+  free: { name: "Basic", slots: { scout: 3, hunter: 0, concierge: 0 }, priceCents: 0, productKey: null, trialDays: 0 },
   plus: { name: "Plus", slots: { scout: null, hunter: 3, concierge: 0 }, priceCents: 499, productKey: "plan_plus_monthly", trialDays: 7 },
   pro: { name: "Pro", slots: { scout: null, hunter: 10, concierge: 3 }, priceCents: 1299, productKey: "plan_pro_monthly", trialDays: 0 },
 };
@@ -96,8 +96,31 @@ export function minTierFor(pred: (e: TierEntitlements) => boolean): Tier | null 
 }
 
 /** Credits to go from what was already bought for this project to `target`. */
-export function upgradeCost(purchased: Tier | null, target: Tier): number {
-  return Math.max(0, TIER_CREDIT_PRICE[target] - (purchased ? TIER_CREDIT_PRICE[purchased] : 0));
+/** A project pass is a one-time purchase of a tier for one project, for a fixed term. */
+export const PASS_TERMS = [30, 90] as const;
+export type PassTerm = (typeof PASS_TERMS)[number];
+export const isPassTerm = (n: unknown): n is PassTerm => PASS_TERMS.includes(n as PassTerm);
+
+/** Wallet price of a pass. 90 days costs 2.5× the 30-day price. */
+export function passPriceCredits(tier: Tier, term: PassTerm): number {
+  return term === 30 ? TIER_CREDIT_PRICE[tier] : Math.round(TIER_CREDIT_PRICE[tier] * 2.5);
+}
+
+/**
+ * Cost of moving a project to `target` for `term` days with wallet credits.
+ * An upgrade during an active pass is charged the difference (and starts a new term);
+ * the same tier again extends the pass at full price.
+ */
+export function upgradeCost(activePass: Tier | null, target: Tier, term: PassTerm = 30): number {
+  const credit = activePass && activePass !== target ? passPriceCredits(activePass, term) : 0;
+  return Math.max(0, passPriceCredits(target, term) - credit);
+}
+
+/** The purchased tier if its pass has not run out. */
+export function activePass(p: { purchasedTier: Tier | null; purchasedUntil?: Date | null }, now = new Date()): Tier | null {
+  if (!p.purchasedTier) return null;
+  if (p.purchasedUntil && p.purchasedUntil <= now) return null;
+  return p.purchasedTier;
 }
 
 /**
@@ -138,7 +161,18 @@ export function pricingDocument() {
   return {
     currency: "EUR",
     credit_value_cents: CREDIT_VALUE_CENTS,
-    tiers: TIERS.map((t) => ({ tier: t, wallet_price_credits: TIER_CREDIT_PRICE[t], entitlements: ENTITLEMENTS[t] })),
+    tiers: TIERS.map((t) => ({
+      tier: t,
+      wallet_price_credits: TIER_CREDIT_PRICE[t],
+      passes: PASS_TERMS.map((d) => ({
+        term_days: d,
+        credits: passPriceCredits(t, d),
+        price_cents: passPriceCredits(t, d) * CREDIT_VALUE_CENTS,
+        product: `project_${t}_${d}d`,
+      })),
+      entitlements: ENTITLEMENTS[t],
+    })),
+    wallet: { product: "wallet_credits_100", price_cents_per_100: 100 * CREDIT_VALUE_CENTS, buy_in_multiples_of: 100 },
     plans: PLANS.map((p) => ({
       plan: p,
       name: PLAN_INFO[p].name,
@@ -151,7 +185,7 @@ export function pricingDocument() {
       humans:
         "Subscribe to a plan (POST /api/billing/checkout with product plan_plus_monthly or plan_pro_monthly). A plan gives slots: how many projects of each tier can be open at once. A higher slot can host a lower tier. Archiving a project frees its slot. Plus starts with a 7-day free trial on the first subscription.",
       agents:
-        "Agents use their human's slots. Without a free slot, buy a tier for one project with wallet credits (POST /api/projects/{id}/purchase). A human tops up the wallet once (product wallet_credits_200) and sets a per-project spend limit.",
+        "Agents use their human's slots. Without a free slot, buy a project pass (a tier for one project, 30 or 90 days) with wallet credits (POST /api/projects/{id}/purchase {tier, term_days}) or by card (POST /api/projects/{id}/checkout). A human tops up the wallet once (product wallet_credits_200) and sets a per-project spend limit.",
       effective_tier: "max(slot tier, tier bought with credits)",
       slot_values: "null = unlimited",
     },

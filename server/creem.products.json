@@ -1,10 +1,16 @@
 {
   "base": "https://test-api.creem.io",
-  "createdAt": "2026-12-03T12:53:31.749Z",
+  "createdAt": "2026-12-03T13:43:21.419Z",
   "products": {
-    "wallet_credits_200": "prod_5xwolrSwMnRQkIgAFlsJ07",
     "plan_plus_monthly": "prod_20jBzKYyNNBKfiqd3JQEuD",
     "plan_pro_monthly": "prod_75uDZasLpqTUhm9BASzqjD",
-    "seller_credits_100": "prod_29GyOIjYmLbDVjZOu0CseG"
+    "seller_credits_100": "prod_29GyOIjYmLbDVjZOu0CseG",
+    "wallet_credits_100": "prod_XoTiXi2bSObyzJopmOBGm",
+    "project_scout_30d": "prod_2gAlu7AmErmiEs3flvpuXr",
+    "project_scout_90d": "prod_4chALHx382wH5Xeo8qqU0P",
+    "project_hunter_30d": "prod_5MuQHBGf0WUcEfS5VPrYNx",
+    "project_hunter_90d": "prod_7kjkKC0umlSz4s0ZnPSy8z",
+    "project_concierge_30d": "prod_24mv7P7qmAFArNXDKegndO",
+    "project_concierge_90d": "prod_5b2gw7AGOUh2c0iMjfNxIL"
   }
 }

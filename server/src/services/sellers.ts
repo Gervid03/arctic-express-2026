@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { InsufficientCreditsError } from "../billing/creem";
 import { offerImpressions, offers, projects, sellers, type Offer, type Project, type Seller } from "../db/schema";
-import { ENTITLEMENTS, maxTier } from "../domain/entitlements";
+import { activePass, ENTITLEMENTS, maxTier } from "../domain/entitlements";
 import { ApiError, badRequest, notFound } from "../domain/errors";
 import { newId } from "../domain/ids";
 import { evaluateAd, type AdMatch } from "../domain/ad-matching";
@@ -227,7 +227,7 @@ export async function sellerDashboard(ctx: Ctx, s: Seller) {
     demandSummary(ctx),
   ]);
   // Only projects whose tier shows ads count as reach (concierge never does).
-  const reachable = active.filter((p) => ENTITLEMENTS[maxTier(p.slotTier, p.purchasedTier) ?? "scout"].sponsoredSlots > 0);
+  const reachable = active.filter((p) => ENTITLEMENTS[maxTier(p.slotTier, activePass(p)) ?? "scout"].sponsoredSlots > 0);
   const ids = myOffers.map((o) => o.id);
   const stats = ids.length
     ? await ctx.db

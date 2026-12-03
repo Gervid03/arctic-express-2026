@@ -1,6 +1,6 @@
 import { and, asc, count, desc, eq, isNotNull, ne, sql } from "drizzle-orm";
 import { candidates, messages, notifications, priceSnapshots, projects, trackings, type Account, type Candidate, type Conditions, type Project } from "../db/schema";
-import {
+import { activePass, isPassTerm,
   ENTITLEMENTS,
   PLAN_INFO,
   TIERS,
@@ -23,7 +23,7 @@ import { paymentOptions, purchaseTier } from "./wallet";
 
 /** Effective tier = max(slot tier, tier bought with credits). Projects with neither run as scout. */
 export function effectiveTier(_caller: Caller, project: Project): Tier {
-  return maxTier(project.slotTier, project.purchasedTier) ?? "scout";
+  return maxTier(project.slotTier, activePass(project)) ?? "scout";
 }
 
 // ---------------------------------------------------------------- slots
@@ -177,9 +177,12 @@ export function projectView(caller: Caller, p: Project, extra: Record<string, un
     status: p.status,
     conditions: p.conditions,
     tier,
-    tier_source: p.purchasedTier && p.purchasedTier === tier ? "wallet" : p.slotTier ? "slot" : "none",
+    tier_source: activePass(p) === tier ? "pass" : p.slotTier ? "slot" : "none",
     slot_tier: p.slotTier,
-    purchased_tier: p.purchasedTier,
+    purchased_tier: activePass(p),
+    pass: p.purchasedTier
+      ? { tier: p.purchasedTier, until: p.purchasedUntil, active: activePass(p) !== null }
+      : null,
     entitlements: ENTITLEMENTS[tier],
     created_at: p.createdAt,
     updated_at: p.updatedAt,
@@ -188,6 +191,7 @@ export function projectView(caller: Caller, p: Project, extra: Record<string, un
       chat: `/api/projects/${p.id}/chat`,
       candidates: `/api/projects/${p.id}/candidates`,
       purchase: `/api/projects/${p.id}/purchase`,
+      checkout: `/api/projects/${p.id}/checkout`,
       slot: `/api/projects/${p.id}/slot`,
       activity: `/api/projects/${p.id}/activity`,
     },
@@ -211,6 +215,8 @@ export async function createProject(
     tier?: Tier;
     /** "slot" (default): use one of the plan's slots. "wallet": pay this project's tier with credits. */
     pay_with?: "slot" | "wallet";
+    /** With pay_with "wallet": pass length, 30 (default) or 90 days. */
+    term_days?: number;
     conditions?: Partial<Conditions>;
   },
   idempotencyKey?: string,
@@ -251,7 +257,9 @@ export async function createProject(
   let purchase: unknown = null;
   if (payWith === "wallet") {
     try {
-      purchase = await purchaseTier(ctx, caller, p, null, tier, idempotencyKey);
+      const term = input.term_days ?? 30;
+      if (!isPassTerm(term)) throw badRequest("term_days must be 30 or 90");
+      purchase = await purchaseTier(ctx, caller, p, tier, term, idempotencyKey);
     } catch (e) {
       await ctx.db.delete(projects).where(eq(projects.id, p.id));
       throw e;

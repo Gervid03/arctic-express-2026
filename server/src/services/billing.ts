@@ -1,13 +1,13 @@
 import { and, eq } from "drizzle-orm";
-import { CATALOG, type ProductKey } from "../billing/catalog";
+import { CATALOG, passProductKey, type ProductKey } from "../billing/catalog";
 import { processCreemEvent } from "../billing/webhooks";
 import { accounts, payments } from "../db/schema";
-import { PLAN_INFO, type Plan } from "../domain/entitlements";
+import { activePass, isPassTerm, PLAN_INFO, TIERS, tierRank, type Plan, type Tier } from "../domain/entitlements";
 import { ApiError, badRequest } from "../domain/errors";
 import { newId } from "../domain/ids";
 import { effectivePlan, requireHuman } from "./accounts";
 import { logActivity, type Caller, type Ctx } from "./context";
-import { reconcileSlots } from "./projects";
+import { loadProject, reconcileSlots } from "./projects";
 import { createShortLink } from "./links";
 import { mySeller } from "./sellers";
 
@@ -69,10 +69,12 @@ async function startCheckout(
  * Checkout for plans and wallet top-ups. Agents may request the link (to hand to
  * their human), but cannot complete card payments themselves.
  */
-export async function createAccountCheckout(ctx: Ctx, caller: Caller, input: { product: string; units?: number }) {
+export async function createAccountCheckout(ctx: Ctx, caller: Caller, input: { product: string; units?: number; credits?: number }) {
+  // Old name for a 200-credit top-up.
+  if (input.product === "wallet_credits_200") input = { product: "wallet_credits_100", credits: 200 };
   const key = input.product as ProductKey;
-  if (!["plan_plus_monthly", "plan_pro_monthly", "wallet_credits_200"].includes(key))
-    throw badRequest("product must be plan_plus_monthly, plan_pro_monthly or wallet_credits_200");
+  if (!["plan_plus_monthly", "plan_pro_monthly", "wallet_credits_100"].includes(key))
+    throw badRequest("product must be plan_plus_monthly, plan_pro_monthly or wallet_credits_100 (project passes: POST /api/projects/{id}/checkout)");
 
   const account = caller.account;
   if (key.startsWith("plan_")) {
@@ -94,12 +96,16 @@ export async function createAccountCheckout(ctx: Ctx, caller: Caller, input: { p
       email: account.email,
     });
   }
+  // Wallet credits come in units of 100: `credits` must be a multiple of 100 (or pass `units`).
+  const units = input.credits !== undefined ? input.credits / 100 : (input.units ?? 1);
+  if (!Number.isInteger(units) || units < 1 || units > 100)
+    throw badRequest("credits must be a multiple of 100 between 100 and 10000");
   return startCheckout(ctx, {
     createdBy: caller.actor,
     productKey: key,
     accountId: account.id,
-    metadata: { kind: "wallet_topup", account_id: account.id },
-    units: input.units,
+    metadata: { kind: "wallet_topup", account_id: account.id, credits: String(units * 100) },
+    units,
     successPath: "/billing/success",
     email: account.email,
   });
@@ -115,6 +121,29 @@ export async function createSellerCheckout(ctx: Ctx, caller: Caller, input: { un
     metadata: { kind: "seller_credits", seller_id: seller.id, account_id: caller.account.id },
     units: input.units,
     successPath: "/seller/success",
+    email: caller.account.email,
+  });
+}
+
+/**
+ * Card checkout for one project pass (tier × 30/90 days). Agents may request the
+ * link for their human. A pass of the same tier extends the current one.
+ */
+export async function createProjectCheckout(ctx: Ctx, caller: Caller, projectId: string, input: { tier?: string; term_days?: number }) {
+  const tier = input.tier as Tier;
+  const term = input.term_days ?? 30;
+  if (!TIERS.includes(tier)) throw badRequest("tier must be scout, hunter or concierge");
+  if (!isPassTerm(term)) throw badRequest("term_days must be 30 or 90");
+  const project = await loadProject(ctx, caller, projectId);
+  const current = activePass(project);
+  if (current && tierRank(current) > tierRank(tier))
+    throw new ApiError(409, "higher_pass_active", `This project already has a ${current} pass until ${project.purchasedUntil?.toISOString()}.`);
+  return startCheckout(ctx, {
+    createdBy: caller.actor,
+    productKey: passProductKey(tier, term),
+    accountId: caller.account.id,
+    metadata: { kind: "project_pass", account_id: caller.account.id, project_id: project.id, tier, term_days: String(term) },
+    successPath: "/billing/success",
     email: caller.account.email,
   });
 }

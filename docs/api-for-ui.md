@@ -52,7 +52,7 @@ Store `api_key` and send it on every call.
 ```json
 {
   "id": "prj_...", "title": "Winter jacket", "category": "jacket", "status": "active",
-  "tier": "hunter", "tier_source": "slot", "slot_tier": "hunter", "purchased_tier": null,
+  "tier": "hunter", "tier_source": "slot" | "pass", "slot_tier": "hunter", "purchased_tier": null, "pass": null,
   "conditions": { "hard": { "max_price_cents": 15000, "warmth": "arctic" }, "soft": { "color": "blue" } },
   "entitlements": { "maxCandidates": 30, "priceHistoryDays": 90, "tracking": {...}, "sponsoredSlots": 1, ... }
 }
@@ -137,15 +137,26 @@ copy buttons. Agent docs for the human: `/SKILL.md`.
   "message": "...", "required_tier": "hunter",
   "options": [
     { "method": "slot", "description": "...", "call": { "method": "POST", "path": "/api/projects/prj_1/slot", "body": { "tier": "hunter" } } },
-    { "method": "wallet", "cost_credits": 30, "call": {...} },
+    { "method": "wallet", "cost_credits": 30, "cost_credits_90_days": 75, "call": {...} },
+    { "method": "checkout", "price_cents": 300, "call": { "method": "POST", "path": "/api/projects/prj_1/checkout", "body": { "tier": "hunter", "term_days": 30 } } },
     { "method": "subscription", "call": { "method": "POST", "path": "/api/billing/checkout", "body": { "product": "plan_plus_monthly" } } }
   ] } }
 ```
-Render one button per option; clicking performs `call` as is.
+Render one button per option; clicking performs `call` as is. For `wallet` and `checkout`, offer a 30 / 90 day
+toggle and set `term_days` in the body.
+
+### Project passes (one project, 30 or 90 days)
+- Instantly with wallet credits: `POST /api/projects/:id/purchase` `{"tier": "hunter", "term_days": 30 | 90}`
+  → `{"charged_credits", "active_until", "project"}`. Add `"extend": true` to add days to an active pass of the same tier.
+- By card: `POST /api/projects/:id/checkout` `{"tier", "term_days"}` → `{"payment_id", "checkout_url", "short_url"}`, then sync as below.
+- Prices: `GET /api/pricing` → `tiers[].passes[]` (`term_days`, `credits`, `price_cents`).
+- `Project.pass` = `{"tier", "until", "active"}`: show "Hunter until 2 Jan" and an "Extend" button. When `active` is
+  false the project is back on its slot tier.
 
 ### Plans and checkout
 - Pricing page: `GET /api/pricing` (tiers, plans with slots, credit prices).
-- Start a checkout: `POST /api/billing/checkout` `{"product": "plan_plus_monthly" | "plan_pro_monthly" | "wallet_credits_200"}`
+- Start a checkout: `POST /api/billing/checkout` `{"product": "plan_plus_monthly" | "plan_pro_monthly" | "wallet_credits_100", "credits"?: 200}`
+  (wallet: `credits` is any multiple of 100, €10 per 100; offer 100 / 200 / 500 buttons and a custom amount)
   → `{"payment_id", "checkout_url", "short_url", "amount_cents"}`. Open `checkout_url` in a new tab.
   `short_url` (e.g. `http://localhost:8787/c/k3x9m2p`) goes to the same checkout: use it wherever a link is shown
   as text or copied (a "Copy payment link" button, a QR code). It expires after 24 h; `GET /api/billing/payments/:id`

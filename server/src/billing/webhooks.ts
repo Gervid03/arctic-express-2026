@@ -1,10 +1,10 @@
 import { eq } from "drizzle-orm";
-import { accounts, payments, sellers, webhookEvents, type Account } from "../db/schema";
-import { PLAN_INFO, type Plan } from "../domain/entitlements";
+import { accounts, payments, projects, sellers, webhookEvents, type Account } from "../db/schema";
+import { isPassTerm, PLAN_INFO, TIERS, type PassTerm, type Plan, type Tier } from "../domain/entitlements";
 import { logActivity, type Ctx } from "../services/context";
 import { reconcileSlots } from "../services/projects";
 import { fundSeller } from "../services/sellers";
-import { grantWalletCredits } from "../services/wallet";
+import { applyPass, grantWalletCredits } from "../services/wallet";
 import { CATALOG } from "./catalog";
 
 /** Minimal shape of a CREEM webhook event. See https://docs.creem.io/code/webhooks */
@@ -94,9 +94,27 @@ async function onCheckoutCompleted(ctx: Ctx, o: Record<string, any>) {
   }
 
   if (meta.kind === "wallet_topup") {
-    const credits = (CATALOG.wallet_credits_200.grants.walletCredits ?? 0) * (o.units ?? 1);
+    const credits = (CATALOG.wallet_credits_100.grants.walletCredits ?? 0) * (o.units ?? 1);
     await grantWalletCredits(ctx, account, credits, "Wallet top-up", `wallet-topup:${o.id}`);
     await logActivity(ctx, { accountId: account.id, actor: "human", type: "wallet.topped_up", summary: `Wallet topped up with ${credits} credits` });
+    return true;
+  }
+
+  if (meta.kind === "project_pass" && meta.project_id) {
+    const [project] = await ctx.db.select().from(projects).where(eq(projects.id, meta.project_id));
+    const pass = productKey ? CATALOG[productKey].grants.projectPass : undefined;
+    const tier = (pass?.tier ?? meta.tier) as Tier;
+    const term = (pass?.days ?? Number(meta.term_days)) as PassTerm;
+    if (!project || project.accountId !== account.id || !TIERS.includes(tier) || !isPassTerm(term)) return false;
+    const { until, extended } = await applyPass(ctx, project, tier, term);
+    await logActivity(ctx, {
+      accountId: account.id,
+      projectId: project.id,
+      actor: "human",
+      type: "project.pass_paid",
+      summary: `${extended ? "Extended" : "Bought"} a ${tier} pass for ${term} days by card`,
+      data: { tier, term_days: term, until },
+    });
     return true;
   }
 

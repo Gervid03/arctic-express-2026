@@ -91,8 +91,9 @@ describe("wallet: agents pay per project", () => {
     expect(empty.body.error.code).toBe("wallet_empty");
 
     // Agent fetches a link for its human; human pays.
-    const link = await t.api("POST", "/api/billing/checkout", { key: agentKey, body: { product: "wallet_credits_200" } });
+    const link = await t.api("POST", "/api/billing/checkout", { key: agentKey, body: { product: "wallet_credits_100", credits: 200 } });
     expect(link.status).toBe(201);
+    expect(link.body.amount_cents).toBe(2000);
     expect(link.body.checkout_url).toContain("/dev/checkout/");
     await t.pay(link.body.checkout_id);
     expect((await t.api("GET", "/api/wallet", { key: agentKey })).body.balance_credits).toBe(200);
@@ -122,10 +123,54 @@ describe("wallet: agents pay per project", () => {
     expect(over.status).toBe(402);
     expect(over.body.error).toMatchObject({ code: "budget_exceeded", cost_credits: 50, spent_on_project: 30, limit: 60 });
 
+    // A 90-day pass costs 2.5x; extending the active hunter pass needs extend: true.
+    await t.api("PATCH", "/api/wallet", { key: hkey, body: { agent_spend_limit_per_project: 200 } });
+    const before = new Date((await t.api("GET", `/api/projects/${p.id}`, { key: agentKey })).body.pass.until).getTime();
+    const ext = await t.api("POST", `/api/projects/${p.id}/purchase`, { key: agentKey, body: { tier: "hunter", term_days: 90, extend: true } });
+    expect(ext.body).toMatchObject({ charged_credits: 75, extended: true, term_days: 90 });
+    expect(new Date(ext.body.active_until).getTime() - before).toBe(90 * 24 * 3600 * 1000);
+    expect((await t.api("GET", "/api/wallet", { key: agentKey })).body.balance_credits).toBe(95);
+
+    // When the pass runs out, the project falls back to its slot tier (scout).
+    const { projects } = await import("../src/db/schema");
+    await t.ctx.db.update(projects).set({ purchasedUntil: new Date(Date.now() - 1000) });
+    const expired = (await t.api("GET", `/api/projects/${p.id}`, { key: agentKey })).body;
+    expect(expired).toMatchObject({ tier: "scout", pass: { tier: "hunter", active: false } });
+
     // Agents cannot raise their own limit.
     const sneaky = await t.api("PATCH", "/api/wallet", { key: agentKey, body: { agent_spend_limit_per_project: 9999 } });
     expect(sneaky.status).toBe(403);
     expect(sneaky.body.error.code).toBe("human_required");
+  });
+});
+
+describe("project passes by card", () => {
+  it("sells a 30 or 90 day pass for one project, and wallet credits in multiples of 100", async () => {
+    const key = await human();
+    const p = (await t.api("POST", "/api/projects", { key, body: { title: "Tent" } })).body;
+    const co = await t.api("POST", `/api/projects/${p.id}/checkout`, { key, body: { tier: "concierge", term_days: 90 } });
+    expect(co.status).toBe(201);
+    expect(co.body).toMatchObject({ product: "project_concierge_90d", amount_cents: 2000 });
+    await t.pay(co.body.checkout_id);
+    const after = (await t.api("GET", `/api/projects/${p.id}`, { key })).body;
+    expect(after).toMatchObject({ tier: "concierge", tier_source: "pass", pass: { tier: "concierge", active: true } });
+    const days = (new Date(after.pass.until).getTime() - Date.now()) / 86400000;
+    expect(days).toBeGreaterThan(89.9);
+    expect((await t.api("POST", `/api/projects/${p.id}/checkout`, { key, body: { tier: "hunter" } })).status).toBe(409);
+    expect((await t.api("POST", `/api/projects/${p.id}/checkout`, { key, body: { tier: "hunter", term_days: 60 } })).status).toBe(400);
+
+    expect((await t.api("POST", "/api/billing/checkout", { key, body: { product: "wallet_credits_100", credits: 150 } })).status).toBe(400);
+    const w = await t.api("POST", "/api/billing/checkout", { key, body: { product: "wallet_credits_100", credits: 500 } });
+    expect(w.body.amount_cents).toBe(5000);
+    await t.pay(w.body.checkout_id);
+    expect((await t.api("GET", "/api/wallet", { key })).body.balance_credits).toBe(500);
+
+    const pricing = (await t.api("GET", "/api/pricing")).body;
+    expect(pricing.plans[0].name).toBe("Basic");
+    expect(pricing.tiers[1].passes).toEqual([
+      { term_days: 30, credits: 30, price_cents: 300, product: "project_hunter_30d" },
+      { term_days: 90, credits: 75, price_cents: 750, product: "project_hunter_90d" },
+    ]);
   });
 });
 
@@ -187,7 +232,7 @@ describe("subscriptions: plans give slots", () => {
   it("links humans to CREEM's customer portal", async () => {
     const key = await human();
     expect((await t.api("POST", "/api/billing/portal", { key })).body.error.code).toBe("no_customer");
-    await t.pay((await t.api("POST", "/api/billing/checkout", { key, body: { product: "wallet_credits_200" } })).body.checkout_id);
+    await t.pay((await t.api("POST", "/api/billing/checkout", { key, body: { product: "wallet_credits_100" } })).body.checkout_id);
     const portal = await t.api("POST", "/api/billing/portal", { key });
     expect(portal.status).toBe(200);
     expect(portal.body.portal_url).toMatch(/^http:\/\/test\.local\/dev\/portal\/cust_fake_/);
@@ -273,7 +318,7 @@ describe("short links to checkouts", () => {
   it("hands out a short link that redirects, counts clicks, and closes once paid", async () => {
     const key = await human();
     const agent = (await t.api("POST", "/api/api-keys", { key, body: { actor: "agent", label: "bot" } })).body.api_key;
-    const co = (await t.api("POST", "/api/billing/checkout", { key: agent, body: { product: "wallet_credits_200" } })).body;
+    const co = (await t.api("POST", "/api/billing/checkout", { key: agent, body: { product: "wallet_credits_100" } })).body;
     expect(co.short_url).toMatch(/^http:\/\/test\.local\/c\/[2-9a-z]{7}$/);
     expect(co.short_url.length).toBeLessThan(co.checkout_url.length + 10);
     const path = new URL(co.short_url).pathname;
@@ -296,7 +341,7 @@ describe("short links to checkouts", () => {
 
   it("expires links", async () => {
     const key = await human();
-    const co = (await t.api("POST", "/api/billing/checkout", { key, body: { product: "wallet_credits_200" } })).body;
+    const co = (await t.api("POST", "/api/billing/checkout", { key, body: { product: "wallet_credits_100" } })).body;
     const { shortLinks } = await import("../src/db/schema");
     await t.ctx.db.update(shortLinks).set({ expiresAt: new Date(Date.now() - 1000) });
     expect((await t.app.request(new URL(co.short_url).pathname)).status).toBe(410);

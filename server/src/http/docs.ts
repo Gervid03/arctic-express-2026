@@ -48,22 +48,25 @@ Each project has a tier: scout < hunter < concierge. See \`GET /api/pricing\`.
 - concierge: + 1-year history, tracking twice a day, no sponsored offers
 
 Your human's plan gives **slots**: how many projects of each tier can be open at once.
-- Free: 3 scout. Plus (€4.99/mo): unlimited scout + 3 hunter. Pro (€12.99/mo): unlimited scout + 10 hunter + 3 concierge.
+- Basic (free): 3 scout. Plus (€4.99/mo): unlimited scout + 3 hunter. Pro (€12.99/mo): unlimited scout + 10 hunter + 3 concierge.
 - A higher slot can host a lower tier. Archiving a project frees its slot.
 - See free slots with \`GET /api/me\` (MCP: get_account).
 
-Effective tier = max(slot tier, tier bought with wallet credits).
+Or buy a **project pass**: one tier for one project for 30 or 90 days (90 days = 2.5× the price), with wallet
+credits or by card. After the term the project falls back to its slot tier.
+
+Effective tier = max(slot tier, active pass tier).
 
 ## 4. When you get HTTP 402
 Body: \`{"error":{"code":"payment_required" | "slot_unavailable","required_tier":"hunter","options":[...]}}\`
 1. Free slot? \`POST /api/projects/{id}/slot {"tier":"hunter"}\` (MCP: assign_slot). Free of charge.
-2. Wallet funded? \`POST /api/projects/{id}/purchase {"tier":"hunter"}\` (MCP: purchase_tier). Hunter 30 credits, concierge 80; upgrades charge the difference. No human needed, limited by the human's per-project spend limit.
-3. \`wallet_empty\` / \`insufficient_credits\`: get a link with \`POST /api/billing/checkout {"product":"wallet_credits_200"}\` (MCP: get_checkout_link) and give \`short_url\` (a short link to the same checkout) to your human. Retry after they pay.
+2. Wallet funded? \`POST /api/projects/{id}/purchase {"tier":"hunter","term_days":30}\` (MCP: purchase_tier). 30 days: hunter 30 credits, concierge 80 (90 days: 75 / 200); upgrades charge the difference; add \`"extend":true\` to extend an active pass of the same tier (a plain repeat is free). No human needed, limited by the human's per-project spend limit.
+3. \`wallet_empty\` / \`insufficient_credits\`: get a link with \`POST /api/billing/checkout {"product":"wallet_credits_100","credits":200}\` (MCP: get_checkout_link) and give \`short_url\` (a short link to the same checkout) to your human. Retry after they pay. Or a card link for just this project: \`POST /api/projects/{id}/checkout {"tier":"hunter","term_days":30}\` (MCP: get_project_checkout_link).
 4. \`budget_exceeded\`: ask your human to raise the limit.
 
 To open a project that is paid with credits from the start: \`POST /api/projects {"title":"...","tier":"hunter","pay_with":"wallet"}\`.
 
-Purchases are idempotent per (project, tier). You may also send an \`Idempotency-Key\` header.
+Purchases are idempotent per project state (a retry never charges twice). You may also send an \`Idempotency-Key\` header.
 
 ## 5. Track prices
 \`\`\`bash
@@ -115,7 +118,12 @@ export function openApiDocument(base: string) {
       "/api/projects/{id}/chat": { post: op("Chat with the shopping agent", { ...authed, ...json({ message: { type: "string" }, answers: { type: "object" } }) }) },
       "/api/projects/{id}/messages": { get: op("Chat history", authed) },
       "/api/projects/{id}/candidates": { get: op("Ranked candidates and sponsored offers", authed) },
-      "/api/projects/{id}/purchase": { post: op("Unlock a tier with wallet credits", { ...authed, ...json({ tier: { enum: ["scout", "hunter", "concierge"] } }, ["tier"]) }) },
+      "/api/projects/{id}/purchase": {
+        post: op("Buy a project pass with wallet credits", { ...authed, ...json({ tier: { enum: ["scout", "hunter", "concierge"] }, term_days: { enum: [30, 90] } }, ["tier"]) }),
+      },
+      "/api/projects/{id}/checkout": {
+        post: op("Card checkout for a project pass", { ...authed, ...json({ tier: { enum: ["scout", "hunter", "concierge"] }, term_days: { enum: [30, 90] } }, ["tier"]) }),
+      },
       "/api/projects/{id}/recheck": { post: op("Re-check tracked prices now", authed) },
       "/api/projects/{id}/activity": { get: op("Activity log (human and agent actions)", authed) },
       "/api/candidates/{id}": { patch: op("Reject or restore a candidate", { ...authed, ...json({ status: { enum: ["active", "rejected"] } }) }) },
@@ -129,7 +137,7 @@ export function openApiDocument(base: string) {
       "/api/billing/checkout": {
         post: op("CREEM checkout for a plan or wallet top-up", {
           ...authed,
-          ...json({ product: { enum: ["plan_plus_monthly", "plan_pro_monthly", "wallet_credits_200"] } }, ["product"]),
+          ...json({ product: { enum: ["plan_plus_monthly", "plan_pro_monthly", "wallet_credits_100"] }, credits: { type: "integer", multipleOf: 100 } }, ["product"]),
         }),
       },
       "/api/billing/plan/change": { post: op("Change plan between plus and pro (prorated)", { ...authed, ...json({ plan: { enum: ["plus", "pro"] } }, ["plan"]) }) },

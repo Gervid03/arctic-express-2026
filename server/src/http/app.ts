@@ -4,11 +4,11 @@ import { cors } from "hono/cors";
 import { FakeCreemGateway, verifySignature } from "../billing/creem";
 import { processCreemEvent, type CreemEvent } from "../billing/webhooks";
 import { activities } from "../db/schema";
-import { PLANS, pricingDocument, type Plan, type Tier } from "../domain/entitlements";
+import { isPassTerm, PLANS, pricingDocument, type Plan, type Tier } from "../domain/entitlements";
 import { ApiError, badRequest } from "../domain/errors";
 import { mountMcp } from "../mcp/server";
 import { accountView, authenticate, claimAccount, demoLogin, issueApiKey, registerAgent, requireHuman } from "../services/accounts";
-import { cancelPlan, changePlan, createAccountCheckout, createPortalLink, createSellerCheckout, getPayment, setAgentSpendLimit, syncPayment } from "../services/billing";
+import { cancelPlan, changePlan, createAccountCheckout, createPortalLink, createProjectCheckout, createSellerCheckout, getPayment, setAgentSpendLimit, syncPayment } from "../services/billing";
 import type { Caller, Ctx } from "../services/context";
 import {
   assignSlot,
@@ -174,12 +174,16 @@ export function createHttpApp(ctx: Ctx) {
   authed.post("/projects/:id/purchase", async (c) => {
     const caller = c.get("caller");
     const p = await loadProject(ctx, caller, c.req.param("id"));
-    const { tier } = await body<{ tier?: Tier }>(c);
+    const { tier, term_days = 30, extend = false } = await body<{ tier?: Tier; term_days?: number; extend?: boolean }>(c);
     if (!tier || !["scout", "hunter", "concierge"].includes(tier)) throw badRequest("tier must be scout, hunter or concierge");
-    const result = await purchaseTier(ctx, caller, p, effectiveTier(caller, p), tier, c.req.header("idempotency-key"));
+    if (!isPassTerm(term_days)) throw badRequest("term_days must be 30 or 90");
+    const result = await purchaseTier(ctx, caller, p, tier, term_days, c.req.header("idempotency-key"), extend === true);
     const fresh = await loadProject(ctx, caller, p.id);
     return c.json({ ...result, cost: { credits: result.charged_credits }, project: projectView(caller, fresh) });
   });
+  authed.post("/projects/:id/checkout", async (c) =>
+    c.json(await createProjectCheckout(ctx, c.get("caller"), c.req.param("id"), await body(c)), 201),
+  );
   authed.post("/projects/:id/slot", async (c) => {
     const caller = c.get("caller");
     const p = await loadProject(ctx, caller, c.req.param("id"));

@@ -81,6 +81,8 @@ export const projects = pgTable(
     slotTier: text("slot_tier").$type<"scout" | "hunter" | "concierge">(),
     /** Tier bought for this project with wallet credits (independent of the plan). */
     purchasedTier: text("purchased_tier").$type<"scout" | "hunter" | "concierge">(),
+    /** End of the project pass. After it the project falls back to its slot tier. */
+    purchasedUntil: ts("purchased_until"),
     status: text("status").$type<"active" | "archived">().notNull().default("active"),
     createdAt: createdAt(),
     updatedAt: ts("updated_at").notNull().defaultNow(),
