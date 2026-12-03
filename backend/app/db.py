@@ -34,6 +34,8 @@ def init() -> None:
             c.execute("ALTER TABLE messages ADD COLUMN meta_json TEXT NOT NULL DEFAULT '{}'")
         if "category" not in {r[1] for r in c.execute("PRAGMA table_info(projects)")}:
             c.execute("ALTER TABLE projects ADD COLUMN category TEXT")
+        from . import fx  # prices stored in another currency before everything became euros
+        fx.migrate(c)
 
 
 @contextmanager

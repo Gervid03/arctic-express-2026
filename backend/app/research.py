@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 import re
 from typing import Any
 
-from . import config, deals, services
+from . import config, deals, fx, services
 from .db import all_, ex, one
 from .keenable import PRICE_PROMPT, KeenableError, client, parse_json, shop_of, to_cents
 
@@ -20,7 +20,7 @@ def _extract(page: dict) -> dict | None:
     d = parse_json(page.get("content"))
     if not d or not (d.get("name") or page.get("title")):
         return None
-    return {
+    return fx.convert_candidate({  # every stored price is in euros
         "url": page["url"], "shop": shop_of(page["url"]),
         "name": d.get("name") or page.get("title"), "brand": d.get("brand"), "model": d.get("model"),
         "variant": d.get("variant"), "image_url": d.get("image_url") or page.get("image"),
@@ -28,7 +28,7 @@ def _extract(page: dict) -> dict | None:
         "was_price_cents": to_cents(d.get("was_price")), "lowest_30d_cents": to_cents(d.get("lowest_30d")),
         "in_stock": d.get("in_stock"), "sizes": d.get("sizes_in_stock") or [],
         "attributes": d.get("attributes") or {},
-    }
+    })
 
 
 _PRICE = re.compile(r"(?:(€|\$|£|EUR|USD|GBP)\s?(\d[\d\s.,]*\d|\d))|(?:(\d[\d\s.,]*\d|\d)\s?(€|EUR|kr|zł))")
@@ -45,6 +45,11 @@ def scan(query: str, n: int = 10) -> list[dict]:
             cur = m.group(1) or m.group(4)
             num = (m.group(2) or m.group(3)).replace(" ", "")
             price = f"{cur} {num}" if cur else num
+            c = fx.code(cur, shop_of(r.get("url") or "")) if cur else "EUR"
+            cents = to_cents(num.replace(",", "") if re.search(r",\d{3}(?!\d)", num) else num)
+            if cents is not None:
+                eur = fx.to_eur_cents(cents, c) / 100
+                price = f"€{eur:,.2f}" + ("" if c == "EUR" else f" (≈, from {cur} {num})")
         out.append({"title": r.get("title"), "url": r.get("url"), "shop": shop_of(r.get("url") or ""),
                     "price": price, "snippet": snip[:240]})
     return out
