@@ -36,17 +36,34 @@ agents ──MCP───┘    │  entitlements  └─> CREEM (checkouts, sub
 ## Who pays how
 
 A **project tier** (scout / hunter / concierge) is what one project can do.
-A **plan** (Free / Plus / Pro) is how many projects of each tier a human can have open at once (slots).
+A **plan** (Basic / Plus / Pro) is how many projects of each tier a human can have open at once (slots).
 
 | Plan | Price | Scout | Hunter | Concierge |
 |---|---|---|---|---|
-| Free | €0 | 3 | – | – |
+| Basic | €0 | 3 | – | – |
 | Plus | €4.99/mo | unlimited | 3 | – |
 | Pro | €12.99/mo | unlimited | 10 | 3 |
 
 A higher slot can host a lower tier. Archiving a project frees its slot. On a downgrade, the newest
 projects are moved down until everything fits. Plus starts with a **7-day free trial** on the first
 subscription (CREEM `trial_period_days`).
+
+**Project passes** (one-time, no subscription): one tier for one project for 30 or 90 days. A project is
+an instance, so it is not billed monthly; when the pass ends the project falls back to its slot tier.
+
+| Pass | 30 days | 90 days |
+|---|---|---|
+| Scout | €1 (10 credits) | €2.50 (25) |
+| Hunter | €3 (30) | €7.50 (75) |
+| Concierge | €8 (80) | €20 (200) |
+
+Pay by card (`POST /api/projects/{id}/checkout`) or instantly from the wallet
+(`POST /api/projects/{id}/purchase`). Upgrading an active pass charges the difference and starts a new term;
+`"extend": true` adds days to the same tier.
+
+**CREEM products:** `plan_plus_monthly`, `plan_pro_monthly` (subscriptions), `wallet_credits_100`
+(€10 per 100 credits, bought in any multiple via CREEM `units`), six `project_{tier}_{30|90}d` passes and
+`seller_credits_100`.
 
 Humans manage invoices, the card and cancellation in **CREEM's customer portal**
 (`POST /api/billing/portal`). Sellers get an **ads dashboard** (`GET /api/sellers/me/dashboard`):
@@ -56,8 +73,13 @@ from CREEM's customer-credits entries.
 | Customer | How | CREEM feature |
 |---|---|---|
 | Humans | Plan slots (above). | Subscriptions, free trial, upgrades with proration, customer portal |
-| Agents | Use their human's slots; otherwise wallet credits per project: scout 10, hunter 30, concierge 80 (1 credit = €0.10). Upgrades charge the difference. A human tops up once (€20 = 200 credits) and sets a per-project spend limit. | One-time checkout + customer credits |
+| Humans and agents | Project passes (above), by card or wallet credits (1 credit = €0.10). A human tops up the wallet in multiples of 100 credits and sets a per-project spend limit for agents. | One-time checkout, `units`, customer credits |
 | Sellers | €10 per 100 sponsored deliveries: 1 credit per (offer, project), labeled "Sponsored", never mixed into the ranking, never shown to concierge. | One-time checkout + customer credits (+ ledger entries for the dashboard) |
+
+Sponsored products are screened by the shopper's agent before delivery. Seller-provided product facts are checked
+against each project's hard requirements, weighted soft preferences, intent priorities, exclusions and ad controls.
+Hard failures are never shown or charged. Matching ads expose their score and reasons, rotate fairly, and are
+limited to one result per seller. Sellers can buy placement, but never the organic ranking.
 
 Effective project tier = `max(slot tier, tier bought with credits)`.
 
@@ -73,9 +95,12 @@ for 60 days (≤ 10 items). Prices are hypotheses until Keenable costs are measu
 - Structured clarifying `questions` the calling agent can answer via `answers`.
 - Provenance on every price (`source_url`, `captured_at`).
 - Signed callbacks to agents on price drops (`X-AE-Signature`, HMAC-SHA256).
-- Idempotent purchases (`Idempotency-Key` or per project+tier).
+- Idempotent purchases (`Idempotency-Key`, or per project state: a retry never charges twice).
 - Activity log marks each action as human, agent or system.
 - Agents can't raise their own spend limit, change plans or issue keys (`human_required`).
+- Every checkout also returns a `short_url` (`/c/k3x9m2p`): easy for an agent to paste in chat, send by SMS or
+  read out. No look-alike characters, 24 h expiry, clicks counted (`GET /api/billing/payments/{id}` → `link`),
+  and it shows "Already paid" once the checkout is done. CREEM's own short links have no API, so we issue our own.
 
 ## CREEM setup (real sandbox)
 

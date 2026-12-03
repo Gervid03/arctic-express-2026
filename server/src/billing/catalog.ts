@@ -1,7 +1,9 @@
 import { existsSync, readFileSync } from "node:fs";
-import type { Plan } from "../domain/entitlements";
+import { CREDIT_VALUE_CENTS, ENTITLEMENTS, PASS_TERMS, passPriceCredits, TIERS, type PassTerm, type Plan, type Tier } from "../domain/entitlements";
 
-export type ProductKey = "plan_plus_monthly" | "plan_pro_monthly" | "wallet_credits_200" | "seller_credits_100";
+export type PassProductKey = `project_${Tier}_${PassTerm}d`;
+export type ProductKey = "plan_plus_monthly" | "plan_pro_monthly" | "wallet_credits_100" | "seller_credits_100" | PassProductKey;
+export const passProductKey = (tier: Tier, term: PassTerm) => `project_${tier}_${term}d` as PassProductKey;
 
 export interface ProductSpec {
   key: ProductKey;
@@ -11,10 +13,35 @@ export interface ProductSpec {
   currency: "EUR";
   billingType: "recurring" | "onetime";
   billingPeriod: "every-month" | "once";
-  grants: { plan?: Plan; walletCredits?: number; sellerCredits?: number };
+  grants: { plan?: Plan; walletCredits?: number; sellerCredits?: number; projectPass?: { tier: Tier; days: PassTerm } };
 }
 
-/** The four CREEM products. `npm run creem:setup` creates them and writes their ids to creem.products.json. */
+const TIER_BLURB: Record<Tier, string> = {
+  scout: `up to ${ENTITLEMENTS.scout.maxCandidates} candidates and the research chat`,
+  hunter: "price history, tracking and price-drop alerts",
+  concierge: "1-year price history, tracking twice a day, no sponsored offers",
+};
+
+const passProducts = Object.fromEntries(
+  TIERS.flatMap((tier) =>
+    PASS_TERMS.map((days) => {
+      const key = passProductKey(tier, days);
+      const spec: ProductSpec = {
+        key,
+        name: `${tier[0].toUpperCase()}${tier.slice(1)} project, ${days} days`,
+        description: `One shopping project at ${tier} level for ${days} days: ${TIER_BLURB[tier]}. One-time payment.`,
+        priceCents: passPriceCredits(tier, days) * CREDIT_VALUE_CENTS,
+        currency: "EUR",
+        billingType: "onetime",
+        billingPeriod: "once",
+        grants: { projectPass: { tier, days } },
+      };
+      return [key, spec];
+    }),
+  ),
+) as Record<PassProductKey, ProductSpec>;
+
+/** The CREEM products. `npm run creem:setup` creates them and writes their ids to creem.products.json. */
 export const CATALOG: Record<ProductKey, ProductSpec> = {
   plan_plus_monthly: {
     key: "plan_plus_monthly",
@@ -36,15 +63,15 @@ export const CATALOG: Record<ProductKey, ProductSpec> = {
     billingPeriod: "every-month",
     grants: { plan: "pro" },
   },
-  wallet_credits_200: {
-    key: "wallet_credits_200",
-    name: "Wallet credits ×200",
-    description: "200 credits your agents can spend to unlock project tiers (hunter 30, concierge 80).",
-    priceCents: 2000,
+  wallet_credits_100: {
+    key: "wallet_credits_100",
+    name: "Wallet credits ×100",
+    description: "100 credits to buy project passes (hunter 30 days = 30 credits). Buy any multiple of 100.",
+    priceCents: 1000,
     currency: "EUR",
     billingType: "onetime",
     billingPeriod: "once",
-    grants: { walletCredits: 200 },
+    grants: { walletCredits: 100 },
   },
   seller_credits_100: {
     key: "seller_credits_100",
@@ -56,6 +83,7 @@ export const CATALOG: Record<ProductKey, ProductSpec> = {
     billingPeriod: "once",
     grants: { sellerCredits: 100 },
   },
+  ...passProducts,
 };
 
 export type ProductIds = Partial<Record<ProductKey, string>>;

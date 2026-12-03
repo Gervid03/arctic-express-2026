@@ -8,6 +8,27 @@
       "when": 1796302202654,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796304064051,
+      "tag": "0001_slow_weapon_omega",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796304510137,
+      "tag": "0002_short_links",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796305197026,
+      "tag": "0003_project_pass_term",
+      "breakpoints": true
     }
   ]
 }

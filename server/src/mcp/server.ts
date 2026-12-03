@@ -95,7 +95,7 @@ function buildServer(app: Hono<any>, ctx: Ctx, headerKey: string | undefined) {
     {
       title: "Create a shopping project",
       description:
-        "Start researching something to buy. Opens at `tier` (default scout) using one of the human's plan slots, or pays the tier with wallet credits when pay_with is 'wallet'. Then call chat with what the user wants.",
+        "Start researching something to buy. Opens at `tier` (default scout) using one of the human's plan slots, or buys a project pass with wallet credits when pay_with is 'wallet' (term_days 30 or 90). Then call chat with what the user wants.",
       inputSchema: {
         ...apiKey,
         title: z.string().describe("Short title, e.g. 'Warm winter jacket'"),
@@ -103,6 +103,7 @@ function buildServer(app: Hono<any>, ctx: Ctx, headerKey: string | undefined) {
         category: z.string().optional().describe("e.g. jacket, laptop"),
         tier: tier.optional().describe("Tier to open at (default scout)"),
         pay_with: z.enum(["slot", "wallet"]).optional().describe("slot (default) uses a plan slot; wallet pays with credits"),
+        term_days: z.union([z.literal(30), z.literal(90)]).optional().describe("Pass length when paying with the wallet (default 30)"),
         hard: z.record(z.string(), z.unknown()).optional().describe("Must-have conditions, e.g. {max_price_cents: 15000}"),
         soft: z.record(z.string(), z.unknown()).optional().describe("Preferences, e.g. {color: 'blue'}"),
       },
@@ -114,6 +115,7 @@ function buildServer(app: Hono<any>, ctx: Ctx, headerKey: string | undefined) {
         category: a.category,
         tier: a.tier,
         pay_with: a.pay_with,
+        term_days: a.term_days,
         conditions: { hard: a.hard, soft: a.soft },
       }),
   );
@@ -222,21 +224,36 @@ function buildServer(app: Hono<any>, ctx: Ctx, headerKey: string | undefined) {
   server.registerTool(
     "purchase_tier",
     {
-      title: "Unlock a tier with wallet credits",
-      description: "Pay for a higher tier on one project from the wallet, within the spend limit your human set. Idempotent per project and tier.",
-      inputSchema: { ...apiKey, project_id: z.string(), tier },
+      title: "Buy a project pass with wallet credits",
+      description:
+        "Instantly buy a tier for one project for 30 or 90 days from the wallet, within the spend limit your human set. 30 days: scout 10, hunter 30, concierge 80 credits; 90 days costs 2.5x. Upgrading an active pass charges the difference; set extend: true to add days to an active pass of the same tier (otherwise a repeat call is free and does nothing).",
+      inputSchema: { ...apiKey, project_id: z.string(), tier, term_days: z.union([z.literal(30), z.literal(90)]).optional(), extend: z.boolean().optional() },
     },
-    async (a) => call("POST", `/api/projects/${a.project_id}/purchase`, a, { tier: a.tier }),
+    async (a) => call("POST", `/api/projects/${a.project_id}/purchase`, a, { tier: a.tier, term_days: a.term_days ?? 30, extend: a.extend }),
   );
 
   server.registerTool(
     "get_checkout_link",
     {
       title: "Get a payment link for your human",
-      description: "CREEM checkout link to top up the wallet (wallet_credits_200) or subscribe to a plan with more slots (plan_plus_monthly, plan_pro_monthly). Give it to the user.",
-      inputSchema: { ...apiKey, product: z.enum(["wallet_credits_200", "plan_plus_monthly", "plan_pro_monthly"]) },
+      description: "CREEM checkout link to top up the wallet (wallet_credits_100, any multiple of 100 credits at €10 per 100) or subscribe to a plan with more slots (plan_plus_monthly, plan_pro_monthly). Give the user short_url (a short link to the same checkout, easy to paste or read out); checkout_url is the full link.",
+      inputSchema: {
+        ...apiKey,
+        product: z.enum(["wallet_credits_100", "plan_plus_monthly", "plan_pro_monthly"]),
+        credits: z.number().int().optional().describe("For wallet_credits_100: how many credits, a multiple of 100 (default 100)"),
+      },
     },
-    async (a) => call("POST", "/api/billing/checkout", a, { product: a.product }),
+    async (a) => call("POST", "/api/billing/checkout", a, { product: a.product, credits: a.credits }),
+  );
+
+  server.registerTool(
+    "get_project_checkout_link",
+    {
+      title: "Get a card payment link for one project pass",
+      description: "CREEM checkout for a tier on one project for 30 or 90 days, paid once by card (no wallet needed). Give the user short_url.",
+      inputSchema: { ...apiKey, project_id: z.string(), tier, term_days: z.union([z.literal(30), z.literal(90)]).optional() },
+    },
+    async (a) => call("POST", `/api/projects/${a.project_id}/checkout`, a, { tier: a.tier, term_days: a.term_days ?? 30 }),
   );
 
   server.registerTool(

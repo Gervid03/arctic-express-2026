@@ -4,11 +4,11 @@ import { cors } from "hono/cors";
 import { FakeCreemGateway, verifySignature } from "../billing/creem";
 import { processCreemEvent, type CreemEvent } from "../billing/webhooks";
 import { activities } from "../db/schema";
-import { PLANS, pricingDocument, type Plan, type Tier } from "../domain/entitlements";
+import { isPassTerm, PLANS, pricingDocument, type Plan, type Tier } from "../domain/entitlements";
 import { ApiError, badRequest } from "../domain/errors";
 import { mountMcp } from "../mcp/server";
 import { accountView, authenticate, claimAccount, demoLogin, issueApiKey, registerAgent, requireHuman } from "../services/accounts";
-import { cancelPlan, changePlan, createAccountCheckout, createPortalLink, createSellerCheckout, getPayment, setAgentSpendLimit, syncPayment } from "../services/billing";
+import { cancelPlan, changePlan, createAccountCheckout, createPortalLink, createProjectCheckout, createSellerCheckout, getPayment, setAgentSpendLimit, syncPayment } from "../services/billing";
 import type { Caller, Ctx } from "../services/context";
 import {
   assignSlot,
@@ -25,6 +25,7 @@ import {
   setCandidateStatus,
   updateProject,
 } from "../services/projects";
+import { linkStats, resolveShortLink } from "../services/links";
 import { createOffer, createSeller, demandSummary, listOffers, mySeller, sellerDashboard, sellerView, updateOffer } from "../services/sellers";
 import { listNotifications, markNotificationRead, recheckProject, startTracking, stopTracking } from "../services/tracking";
 import { purchaseTier, walletView } from "../services/wallet";
@@ -105,6 +106,15 @@ export function createHttpApp(ctx: Ctx) {
       c.html(`<h1>Billing portal (fake)</h1><p>Customer ${c.req.param("customer").replace(/[^\w-]/g, "")}. In live mode this is CREEM's customer portal: invoices, payment method, cancel.</p>`),
     );
   }
+  // Short links to checkouts (/c/:code). Public: whoever has the link can pay.
+  app.get("/c/:code", async (c) => {
+    const r = await resolveShortLink(ctx, c.req.param("code"));
+    if (r.kind === "redirect") return c.redirect(r.url, 302);
+    if (r.kind === "paid") return c.html("<h1>Already paid</h1><p>This checkout is complete. Nothing more to do.</p>");
+    if (r.kind === "expired")
+      return c.html("<h1>Link expired</h1><p>Ask for a new payment link (your agent can call get_checkout_link again).</p>", 410);
+    return c.html("<h1>Link not found</h1>", 404);
+  });
   app.get("/billing/success", (c) => c.html("<h1>Payment received</h1><p>You can close this tab. Your agent can retry its request now.</p>"));
   app.get("/seller/success", (c) => c.html("<h1>Credits purchased</h1><p>Your sponsored offers are live.</p>"));
 
@@ -164,12 +174,16 @@ export function createHttpApp(ctx: Ctx) {
   authed.post("/projects/:id/purchase", async (c) => {
     const caller = c.get("caller");
     const p = await loadProject(ctx, caller, c.req.param("id"));
-    const { tier } = await body<{ tier?: Tier }>(c);
+    const { tier, term_days = 30, extend = false } = await body<{ tier?: Tier; term_days?: number; extend?: boolean }>(c);
     if (!tier || !["scout", "hunter", "concierge"].includes(tier)) throw badRequest("tier must be scout, hunter or concierge");
-    const result = await purchaseTier(ctx, caller, p, effectiveTier(caller, p), tier, c.req.header("idempotency-key"));
+    if (!isPassTerm(term_days)) throw badRequest("term_days must be 30 or 90");
+    const result = await purchaseTier(ctx, caller, p, tier, term_days, c.req.header("idempotency-key"), extend === true);
     const fresh = await loadProject(ctx, caller, p.id);
     return c.json({ ...result, cost: { credits: result.charged_credits }, project: projectView(caller, fresh) });
   });
+  authed.post("/projects/:id/checkout", async (c) =>
+    c.json(await createProjectCheckout(ctx, c.get("caller"), c.req.param("id"), await body(c)), 201),
+  );
   authed.post("/projects/:id/slot", async (c) => {
     const caller = c.get("caller");
     const p = await loadProject(ctx, caller, c.req.param("id"));
@@ -229,7 +243,10 @@ export function createHttpApp(ctx: Ctx) {
   });
   authed.post("/billing/plan/cancel", async (c) => c.json(await cancelPlan(ctx, c.get("caller"))));
   authed.post("/billing/portal", async (c) => c.json(await createPortalLink(ctx, c.get("caller"))));
-  authed.get("/billing/payments/:id", async (c) => c.json(await getPayment(ctx, c.get("caller"), c.req.param("id"))));
+  authed.get("/billing/payments/:id", async (c) => {
+    const p = await getPayment(ctx, c.get("caller"), c.req.param("id"));
+    return c.json({ ...p, link: await linkStats(ctx, p.id) });
+  });
   authed.post("/billing/payments/:id/sync", async (c) => c.json(await syncPayment(ctx, c.get("caller"), c.req.param("id"))));
 
   // Sellers

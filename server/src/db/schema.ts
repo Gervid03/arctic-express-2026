@@ -54,6 +54,18 @@ export type Conditions = {
   hard: Record<string, unknown>;
   /** Nice to have; affects ranking only. e.g. color, waterproof */
   soft: Record<string, unknown>;
+  /** Purchase context and priorities inferred by the agent, e.g. deadline, priority, risk_tolerance. */
+  intent?: Record<string, unknown>;
+  /** Product traits or sellers the shopper explicitly wants excluded. */
+  avoid?: unknown[];
+  /** Per-project controls for paid placements. */
+  ad_preferences?: {
+    enabled?: boolean;
+    only_verified?: boolean;
+    only_verified_discounts?: boolean;
+    blocked_sellers?: string[];
+    blocked_attributes?: string[];
+  };
 };
 
 export const projects = pgTable(
@@ -69,6 +81,8 @@ export const projects = pgTable(
     slotTier: text("slot_tier").$type<"scout" | "hunter" | "concierge">(),
     /** Tier bought for this project with wallet credits (independent of the plan). */
     purchasedTier: text("purchased_tier").$type<"scout" | "hunter" | "concierge">(),
+    /** End of the project pass. After it the project falls back to its slot tier. */
+    purchasedUntil: ts("purchased_until"),
     status: text("status").$type<"active" | "archived">().notNull().default("active"),
     createdAt: createdAt(),
     updatedAt: ts("updated_at").notNull().defaultNow(),
@@ -232,7 +246,13 @@ export const offers = pgTable("offers", {
   currency: text("currency").notNull().default("EUR"),
   category: text("category"),
   keywords: jsonb("keywords").$type<string[]>().notNull().default([]),
+  /** Objective product facts. Sellers describe products; they do not choose user traits to target. */
+  attributes: jsonb("attributes").$type<Record<string, unknown>>().notNull().default({}),
   discountNote: text("discount_note"),
+  verificationStatus: text("verification_status").$type<"unverified" | "verified" | "rejected" | "stale">().notNull().default("unverified"),
+  verifiedAt: ts("verified_at"),
+  verifiedPriceCents: integer("verified_price_cents"),
+  verificationSourceUrl: text("verification_source_url"),
   active: boolean("active").notNull().default(true),
   createdAt: createdAt(),
 });
@@ -249,6 +269,27 @@ export const offerImpressions = pgTable(
   (t) => [uniqueIndex("impressions_offer_project_uq").on(t.offerId, t.projectId)],
 );
 
+/**
+ * Short, human-friendly links (/c/:code) that redirect to a CREEM checkout.
+ * Agents hand these to their humans in chat, SMS or voice; clicks are counted.
+ */
+export const shortLinks = pgTable(
+  "short_links",
+  {
+    code: text("code").primaryKey(),
+    targetUrl: text("target_url").notNull(),
+    accountId: text("account_id").references(() => accounts.id, { onDelete: "cascade" }),
+    paymentId: text("payment_id").references(() => payments.id, { onDelete: "cascade" }),
+    createdBy: text("created_by").$type<"human" | "agent" | "system">().notNull().default("system"),
+    clicks: integer("clicks").notNull().default(0),
+    lastClickedAt: ts("last_clicked_at"),
+    expiresAt: ts("expires_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("short_links_payment_idx").on(t.paymentId)],
+);
+
+export type ShortLink = typeof shortLinks.$inferSelect;
 export type Account = typeof accounts.$inferSelect;
 export type ApiKey = typeof apiKeys.$inferSelect;
 export type Project = typeof projects.$inferSelect;

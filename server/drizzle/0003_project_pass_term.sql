@@ -1,0 +1,1 @@
+ALTER TABLE "projects" ADD COLUMN "purchased_until" timestamp with time zone;

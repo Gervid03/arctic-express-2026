@@ -52,12 +52,15 @@ Store `api_key` and send it on every call.
 ```json
 {
   "id": "prj_...", "title": "Winter jacket", "category": "jacket", "status": "active",
-  "tier": "hunter", "tier_source": "slot", "slot_tier": "hunter", "purchased_tier": null,
+  "tier": "hunter", "tier_source": "slot" | "pass", "slot_tier": "hunter", "purchased_tier": null, "pass": null,
   "conditions": { "hard": { "max_price_cents": 15000, "warmth": "arctic" }, "soft": { "color": "blue" } },
   "entitlements": { "maxCandidates": 30, "priceHistoryDays": 90, "tracking": {...}, "sponsoredSlots": 1, ... }
 }
 ```
 Show `tier` as a badge. `conditions` are the extracted preferences (filter chips).
+They may also include `intent` (priorities and purchase context), `avoid` (excluded product traits), and
+`ad_preferences` (`enabled`, `only_verified`, `only_verified_discounts`, `blocked_sellers`,
+`blocked_attributes`). These controls are per project and apply before a seller is charged.
 
 ### Project page: chat
 - `POST /api/projects/:id/chat` `{"message": "warm jacket under 150, blue"}`
@@ -97,8 +100,11 @@ Render `questions` as quick-reply buttons; clicking sends `answers`.
 **Sponsored offers must look different:** always show the `label` ("Sponsored") and `sponsor`, and keep them in
 their own row, never mixed into the ranked list. This is our fairness promise in the pitch.
 ```json
-{ "id": "off_...", "sponsored": true, "label": "Sponsored", "sponsor": "Fjell Outlet", "title": "...", "price_cents": 11900, "url": "...", "discount_note": "-20%" }
+{ "id": "off_...", "sponsored": true, "label": "Sponsored", "sponsor": "Fjell Outlet", "title": "...", "price_cents": 11900, "url": "...", "discount_note": "-20%", "match_score": 0.88, "matched": ["max_price_cents", "warmth", "color"], "not_matched": [], "violated": [], "reason": "Matches max_price_cents, warmth, color.", "verification": { "status": "unverified", "verified_at": null, "source_url": null } }
 ```
+Sponsored products are checked against the same structured preferences as organic candidates. All hard conditions
+and `avoid` rules must pass. Soft preferences and `intent.priority` order the paid slots; money never changes the
+organic ranking. At most one offer per seller appears in a response.
 
 ### Price chart (per candidate)
 `GET /api/candidates/:id/history?days=90`
@@ -131,16 +137,30 @@ copy buttons. Agent docs for the human: `/SKILL.md`.
   "message": "...", "required_tier": "hunter",
   "options": [
     { "method": "slot", "description": "...", "call": { "method": "POST", "path": "/api/projects/prj_1/slot", "body": { "tier": "hunter" } } },
-    { "method": "wallet", "cost_credits": 30, "call": {...} },
+    { "method": "wallet", "cost_credits": 30, "cost_credits_90_days": 75, "call": {...} },
+    { "method": "checkout", "price_cents": 300, "call": { "method": "POST", "path": "/api/projects/prj_1/checkout", "body": { "tier": "hunter", "term_days": 30 } } },
     { "method": "subscription", "call": { "method": "POST", "path": "/api/billing/checkout", "body": { "product": "plan_plus_monthly" } } }
   ] } }
 ```
-Render one button per option; clicking performs `call` as is.
+Render one button per option; clicking performs `call` as is. For `wallet` and `checkout`, offer a 30 / 90 day
+toggle and set `term_days` in the body.
+
+### Project passes (one project, 30 or 90 days)
+- Instantly with wallet credits: `POST /api/projects/:id/purchase` `{"tier": "hunter", "term_days": 30 | 90}`
+  → `{"charged_credits", "active_until", "project"}`. Add `"extend": true` to add days to an active pass of the same tier.
+- By card: `POST /api/projects/:id/checkout` `{"tier", "term_days"}` → `{"payment_id", "checkout_url", "short_url"}`, then sync as below.
+- Prices: `GET /api/pricing` → `tiers[].passes[]` (`term_days`, `credits`, `price_cents`).
+- `Project.pass` = `{"tier", "until", "active"}`: show "Hunter until 2 Jan" and an "Extend" button. When `active` is
+  false the project is back on its slot tier.
 
 ### Plans and checkout
 - Pricing page: `GET /api/pricing` (tiers, plans with slots, credit prices).
-- Start a checkout: `POST /api/billing/checkout` `{"product": "plan_plus_monthly" | "plan_pro_monthly" | "wallet_credits_200"}`
-  → `{"payment_id", "checkout_url", "amount_cents"}`. Open `checkout_url` in a new tab.
+- Start a checkout: `POST /api/billing/checkout` `{"product": "plan_plus_monthly" | "plan_pro_monthly" | "wallet_credits_100", "credits"?: 200}`
+  (wallet: `credits` is any multiple of 100, €10 per 100; offer 100 / 200 / 500 buttons and a custom amount)
+  → `{"payment_id", "checkout_url", "short_url", "amount_cents"}`. Open `checkout_url` in a new tab.
+  `short_url` (e.g. `http://localhost:8787/c/k3x9m2p`) goes to the same checkout: use it wherever a link is shown
+  as text or copied (a "Copy payment link" button, a QR code). It expires after 24 h; `GET /api/billing/payments/:id`
+  shows its click count under `link`.
   First-time Plus checkouts also return `"trial_days": 7, "due_today_cents": 0`: show "7 days free" on the button.
   During the trial `GET /api/me` has `account.plan_status: "trialing"` (the plan works as normal).
 - When the user comes back: `POST /api/billing/payments/:payment_id/sync`, then refetch `/api/me` and `/api/wallet`.
@@ -152,11 +172,15 @@ Render one button per option; clicking performs `call` as is.
 - Test card: `4111 1111 1111 1111`, any future date, any CVC.
 
 ### Seller page
+Full seller handoff (screens, layout, errors): [`seller-ui.md`](seller-ui.md).
+
 - Become a seller: `POST /api/sellers` `{"name": "Fjell Outlet", "website"?}`
 - Profile and balance: `GET /api/sellers/me` → `{"name", "status", "balance_credits", "credits_per_delivery"}`
 - Buy credits (€10 / 100 deliveries): `POST /api/sellers/me/checkout` → `{"payment_id", "checkout_url"}`
 - Offers: `GET /api/sellers/me/offers`, `POST /api/sellers/me/offers`
-  `{"title", "url", "price_cents", "category": "jacket", "keywords": ["parka"], "discount_note"?: "-20%"}`
+  `{"title", "url", "price_cents", "category": "jacket", "keywords": ["parka"], "attributes": {"warmth": "arctic", "color": "blue", "waterproof": true, "ships_to": ["FI", "SE"]}, "discount_note"?: "-20%"}`
+  Sellers provide objective product facts, not user-targeting traits. Missing facts fail matching when the shopper
+  made that field a hard requirement. Updating `attributes` resets verification to `unverified`.
 - Demand (anonymized): `GET /api/sellers/demand` → `[{ "category", "projects", "avg_budget_cents" }]`
 - Pause / edit an offer: `PATCH /api/sellers/me/offers/:id` `{"active": false}`
 

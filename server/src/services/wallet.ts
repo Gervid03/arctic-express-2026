@@ -1,7 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import { InsufficientCreditsError } from "../billing/creem";
 import { accounts, projects, walletSpend, type Account, type Project } from "../db/schema";
-import { TIER_CREDIT_PRICE, tierRank, upgradeCost, type Tier } from "../domain/entitlements";
+import { activePass, passPriceCredits, tierRank, upgradeCost, type PassTerm, type Tier } from "../domain/entitlements";
 import { ApiError } from "../domain/errors";
 import { newId } from "../domain/ids";
 import { logActivity, type Caller, type Ctx } from "./context";
@@ -39,7 +39,7 @@ export async function walletView(ctx: Ctx, account: Account) {
     credit_value_cents: 10,
     agent_spend_limit_per_project: account.agentSpendLimitPerProject,
     funded: Boolean(account.walletAccountId),
-    top_up: { product: "wallet_credits_200", call: "POST /api/billing/checkout {\"product\":\"wallet_credits_200\"}" },
+    top_up: { product: "wallet_credits_100", call: "POST /api/billing/checkout {\"product\":\"wallet_credits_100\",\"credits\":200}", note: "Any multiple of 100 credits (€10 per 100)." },
   };
 }
 
@@ -48,10 +48,18 @@ export function paymentOptions(project: Project, target: Tier) {
   return [
     {
       method: "wallet",
-      description: `Unlock ${target} for this project with wallet credits (no human needed if the wallet is funded).`,
-      cost_credits: upgradeCost(project.purchasedTier, target),
-      call: { method: "POST", path: `/api/projects/${project.id}/purchase`, body: { tier: target } },
+      description: `Buy a ${target} pass for this project with wallet credits (30 or 90 days; no human needed if the wallet is funded).`,
+      cost_credits: upgradeCost(activePass(project), target, 30),
+      cost_credits_90_days: upgradeCost(activePass(project), target, 90),
+      call: { method: "POST", path: `/api/projects/${project.id}/purchase`, body: { tier: target, term_days: 30 } },
       mcp_tool: "purchase_tier",
+    },
+    {
+      method: "checkout",
+      description: `A human buys a ${target} pass for this project by card (one-time, 30 or 90 days).`,
+      price_cents: passPriceCredits(target, 30) * 10,
+      call: { method: "POST", path: `/api/projects/${project.id}/checkout`, body: { tier: target, term_days: 30 } },
+      mcp_tool: "get_project_checkout_link",
     },
     {
       method: "slot",
@@ -69,26 +77,56 @@ export function paymentOptions(project: Project, target: Tier) {
 }
 
 /**
- * Agent-friendly payment: unlock a tier for one project by debiting wallet credits.
- * Idempotent per (project, tier) unless the caller supplies its own Idempotency-Key.
+ * Applies a project pass. Same tier as an active pass → extends it; otherwise the
+ * project gets the tier for a fresh term. Returns the new end date.
+ */
+export async function applyPass(ctx: Ctx, project: Project, tier: Tier, term: PassTerm) {
+  const now = new Date();
+  const extending = activePass(project, now) === tier && project.purchasedUntil;
+  const from = extending ? project.purchasedUntil! : now;
+  const until = new Date(from.getTime() + term * 24 * 3600 * 1000);
+  await ctx.db.update(projects).set({ purchasedTier: tier, purchasedUntil: until, updatedAt: now }).where(eq(projects.id, project.id));
+  Object.assign(project, { purchasedTier: tier, purchasedUntil: until });
+  return { until, extended: Boolean(extending) };
+}
+
+/**
+ * Agent-friendly payment: buy a project pass (tier for 30 or 90 days) with wallet credits.
+ * Idempotent per project state unless the caller supplies its own Idempotency-Key.
  */
 export async function purchaseTier(
   ctx: Ctx,
   caller: Caller,
   project: Project,
-  currentTier: Tier | null,
   target: Tier,
+  term: PassTerm = 30,
   idempotencyKey?: string,
+  /** Buying the tier the project already has is a no-op unless this is set (so retries never charge twice). */
+  extend = false,
 ) {
-  if (currentTier && tierRank(currentTier) >= tierRank(target)) {
-    return { charged_credits: 0, tier: currentTier, note: `Project already has ${currentTier}.` };
+  if (project.slotTier && tierRank(project.slotTier) >= tierRank(target)) {
+    return { charged_credits: 0, tier: project.slotTier, note: `The project's ${project.slotTier} slot already covers ${target}.` };
   }
-  const cost = upgradeCost(project.purchasedTier, target);
-  const key = idempotencyKey ? `tier:${project.id}:${idempotencyKey}` : `tier:${project.id}:${target}`;
+  const current = activePass(project);
+  if (current === target && !extend) {
+    return {
+      charged_credits: 0,
+      tier: current,
+      active_until: project.purchasedUntil,
+      note: `Project already has a ${current} pass. Send "extend": true to add ${term} days.`,
+    };
+  }
+  if (current && tierRank(current) > tierRank(target)) {
+    return { charged_credits: 0, tier: current, active_until: project.purchasedUntil, note: `Project already has a ${current} pass.` };
+  }
+  const cost = upgradeCost(current, target, term);
+  // The project state is part of the default key: a retry replays, a later extension is a new purchase.
+  const state = current ? `${current}:${project.purchasedUntil?.toISOString()}` : "none";
+  const key = idempotencyKey ? `tier:${project.id}:${idempotencyKey}` : `pass:${project.id}:${target}:${term}:${state}`;
 
   // Replay of an earlier successful purchase → return the same result.
   const [prior] = await ctx.db.select().from(walletSpend).where(eq(walletSpend.idempotencyKey, key));
-  if (prior) return { charged_credits: prior.amount, tier: target, replay: true };
+  if (prior) return { charged_credits: prior.amount, tier: target, active_until: project.purchasedUntil, replay: true };
 
   const account = caller.account;
   if (caller.actor === "agent") {
@@ -104,7 +142,7 @@ export async function purchaseTier(
   }
 
   const walletId = account.walletAccountId;
-  const topUp = { method: "POST", path: "/api/billing/checkout", body: { product: "wallet_credits_200" }, mcp_tool: "get_checkout_link" };
+  const topUp = { method: "POST", path: "/api/billing/checkout", body: { product: "wallet_credits_100", credits: 100 }, mcp_tool: "get_checkout_link" };
   if (!walletId) {
     throw new ApiError(402, "wallet_empty", "The wallet has never been funded. A human needs to top it up once.", {
       cost_credits: cost,
@@ -114,7 +152,7 @@ export async function purchaseTier(
 
   let transactionId: string;
   try {
-    ({ transactionId } = await ctx.creem.debit(walletId, cost, `Unlock ${target} for project ${project.id}`, key));
+    ({ transactionId } = await ctx.creem.debit(walletId, cost, `${target} pass (${term} days) for project ${project.id}`, key));
   } catch (e) {
     if (e instanceof InsufficientCreditsError) {
       const balance = await ctx.creem.getBalance(walletId);
@@ -128,19 +166,19 @@ export async function purchaseTier(
     accountId: account.id,
     projectId: project.id,
     amount: cost,
-    reason: `tier:${target}`,
+    reason: `pass:${target}:${term}d`,
     idempotencyKey: key,
     creemTransactionId: transactionId,
     actor: caller.actor,
   });
-  await ctx.db.update(projects).set({ purchasedTier: target, updatedAt: new Date() }).where(and(eq(projects.id, project.id)));
+  const { until, extended } = await applyPass(ctx, project, target, term);
   await logActivity(ctx, {
     accountId: account.id,
     projectId: project.id,
     actor: caller.actor,
     type: "project.tier_purchased",
-    summary: `${caller.actor === "agent" ? "Agent" : "You"} unlocked ${target} (−${cost} credits)`,
-    data: { tier: target, cost_credits: cost, list_price: TIER_CREDIT_PRICE[target] },
+    summary: `${caller.actor === "agent" ? "Agent" : "You"} ${extended ? "extended" : "bought"} a ${target} pass for ${term} days (−${cost} credits)`,
+    data: { tier: target, term_days: term, cost_credits: cost, list_price: passPriceCredits(target, term), until },
   });
-  return { charged_credits: cost, tier: target, creem_transaction_id: transactionId };
+  return { charged_credits: cost, tier: target, term_days: term, active_until: until, extended, creem_transaction_id: transactionId };
 }
