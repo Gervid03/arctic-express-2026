@@ -172,6 +172,8 @@ toggle and set `term_days` in the body.
 - Test card: `4111 1111 1111 1111`, any future date, any CVC.
 
 ### Seller page
+Full seller handoff (screens, layout, errors): [`seller-ui.md`](seller-ui.md).
+
 - Become a seller: `POST /api/sellers` `{"name": "Fjell Outlet", "website"?}`
 - Profile and balance: `GET /api/sellers/me` → `{"name", "status", "balance_credits", "credits_per_delivery"}`
 - Buy credits (€10 / 100 deliveries): `POST /api/sellers/me/checkout` → `{"payment_id", "checkout_url"}`
