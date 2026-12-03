@@ -226,7 +226,7 @@ function buildServer(app: Hono<any>, ctx: Ctx, headerKey: string | undefined) {
     {
       title: "Buy a project pass with wallet credits",
       description:
-        "Instantly buy a tier for one project for 30 or 90 days from the wallet, within the spend limit your human set. 30 days: scout 10, hunter 30, concierge 80 credits; 90 days costs 2.5x. Upgrading an active pass charges the difference; set extend: true to add days to an active pass of the same tier (otherwise a repeat call is free and does nothing).",
+        "Instantly buy a tier for one project for 30 or 90 days from the wallet, within the spend limit your human set. 30 days: scout 5, hunter 20, concierge 50 credits; 90 days costs 2x. Upgrading an active pass charges the difference; set extend: true to add days to an active pass of the same tier (otherwise a repeat call is free and does nothing).",
       inputSchema: { ...apiKey, project_id: z.string(), tier, term_days: z.union([z.literal(30), z.literal(90)]).optional(), extend: z.boolean().optional() },
     },
     async (a) => call("POST", `/api/projects/${a.project_id}/purchase`, a, { tier: a.tier, term_days: a.term_days ?? 30, extend: a.extend }),

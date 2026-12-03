@@ -48,11 +48,11 @@ Each project has a tier: scout < hunter < concierge. See \`GET /api/pricing\`.
 - concierge: + 1-year history, tracking twice a day, no sponsored offers
 
 Your human's plan gives **slots**: how many projects of each tier can be open at once.
-- Basic (free): 3 scout. Plus (€4.99/mo): unlimited scout + 3 hunter. Pro (€12.99/mo): unlimited scout + 10 hunter + 3 concierge.
+- Basic (free): 3 scout. Plus (€2.99/mo): unlimited scout + 3 hunter. Pro (€7.99/mo): unlimited scout + 10 hunter + 3 concierge.
 - A higher slot can host a lower tier. Archiving a project frees its slot.
 - See free slots with \`GET /api/me\` (MCP: get_account).
 
-Or buy a **project pass**: one tier for one project for 30 or 90 days (90 days = 2.5× the price), with wallet
+Or buy a **project pass**: one tier for one project for 30 or 90 days (90 days = 2× the price), with wallet
 credits or by card. After the term the project falls back to its slot tier.
 
 Effective tier = max(slot tier, active pass tier).
@@ -60,7 +60,7 @@ Effective tier = max(slot tier, active pass tier).
 ## 4. When you get HTTP 402
 Body: \`{"error":{"code":"payment_required" | "slot_unavailable","required_tier":"hunter","options":[...]}}\`
 1. Free slot? \`POST /api/projects/{id}/slot {"tier":"hunter"}\` (MCP: assign_slot). Free of charge.
-2. Wallet funded? \`POST /api/projects/{id}/purchase {"tier":"hunter","term_days":30}\` (MCP: purchase_tier). 30 days: hunter 30 credits, concierge 80 (90 days: 75 / 200); upgrades charge the difference; add \`"extend":true\` to extend an active pass of the same tier (a plain repeat is free). No human needed, limited by the human's per-project spend limit.
+2. Wallet funded? \`POST /api/projects/{id}/purchase {"tier":"hunter","term_days":30}\` (MCP: purchase_tier). 30 days: scout 5 credits, hunter 20, concierge 50 (90 days: 10 / 40 / 100); upgrades charge the difference; add \`"extend":true\` to extend an active pass of the same tier (a plain repeat is free). No human needed, limited by the human's per-project spend limit.
 3. \`wallet_empty\` / \`insufficient_credits\`: get a link with \`POST /api/billing/checkout {"product":"wallet_credits_100","credits":200}\` (MCP: get_checkout_link) and give \`short_url\` (a short link to the same checkout) to your human. Retry after they pay. Or a card link for just this project: \`POST /api/projects/{id}/checkout {"tier":"hunter","term_days":30}\` (MCP: get_project_checkout_link).
 4. \`budget_exceeded\`: ask your human to raise the limit.
 

@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { CATALOG, passProductKey, type ProductKey } from "../billing/catalog";
 import { processCreemEvent } from "../billing/webhooks";
 import { accounts, payments } from "../db/schema";
-import { activePass, isPassTerm, PLAN_INFO, TIERS, tierRank, type Plan, type Tier } from "../domain/entitlements";
+import { activePass, CREDIT_VALUE_CENTS, isPassTerm, MIN_CARD_PASS_CENTS, passPriceCredits, PLAN_INFO, TIERS, tierRank, type Plan, type Tier } from "../domain/entitlements";
 import { ApiError, badRequest } from "../domain/errors";
 import { newId } from "../domain/ids";
 import { effectivePlan, requireHuman } from "./accounts";
@@ -134,6 +134,11 @@ export async function createProjectCheckout(ctx: Ctx, caller: Caller, projectId:
   const term = input.term_days ?? 30;
   if (!TIERS.includes(tier)) throw badRequest("tier must be scout, hunter or concierge");
   if (!isPassTerm(term)) throw badRequest("term_days must be 30 or 90");
+  const priceCents = passPriceCredits(tier, term) * CREDIT_VALUE_CENTS;
+  if (priceCents < MIN_CARD_PASS_CENTS)
+    throw new ApiError(400, "use_wallet", `A ${tier} pass for ${term} days (€${(priceCents / 100).toFixed(2)}) is too small for a card payment. Buy it with wallet credits: POST /api/projects/${projectId}/purchase.`, {
+      cost_credits: passPriceCredits(tier, term),
+    });
   const project = await loadProject(ctx, caller, projectId);
   const current = activePass(project);
   if (current && tierRank(current) > tierRank(tier))

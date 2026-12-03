@@ -51,7 +51,7 @@ describe("agent onboarding and discovery", () => {
     expect(hist.body.error.code).toBe("payment_required");
     expect(hist.body.error.required_tier).toBe("hunter");
     // Scout came from a free slot, so hunter costs its full wallet price.
-    expect(hist.body.error.options[0]).toMatchObject({ method: "wallet", cost_credits: 30, mcp_tool: "purchase_tier" });
+    expect(hist.body.error.options[0]).toMatchObject({ method: "wallet", cost_credits: 20, mcp_tool: "purchase_tier" });
 
     // Free plan: 3 scout slots.
     for (const title of ["Laptop", "Boots"]) expect((await t.api("POST", "/api/projects", { key, body: { title } })).status).toBe(201);
@@ -100,13 +100,13 @@ describe("wallet: agents pay per project", () => {
 
     const buy = await t.api("POST", `/api/projects/${p.id}/purchase`, { key: agentKey, body: { tier: "hunter" } });
     expect(buy.status).toBe(200);
-    expect(buy.body.charged_credits).toBe(30);
+    expect(buy.body.charged_credits).toBe(20);
     expect(buy.body.project.tier).toBe("hunter");
 
     // Idempotent: repeating does not charge again.
     const again = await t.api("POST", `/api/projects/${p.id}/purchase`, { key: agentKey, body: { tier: "hunter" } });
     expect(again.body.charged_credits).toBe(0);
-    expect((await t.api("GET", "/api/wallet", { key: agentKey })).body.balance_credits).toBe(170);
+    expect((await t.api("GET", "/api/wallet", { key: agentKey })).body.balance_credits).toBe(180);
 
     // Now history works.
     await t.api("POST", `/api/projects/${p.id}/chat`, { key: agentKey, body: { message: "warm jacket under 200" } });
@@ -116,20 +116,20 @@ describe("wallet: agents pay per project", () => {
     expect(hist.body.snapshots.length).toBeGreaterThan(5);
     expect(["good_time_to_buy", "average", "wait"]).toContain(hist.body.summary.verdict);
 
-    // Upgrade to concierge costs only the difference (80 - 30 = 50), but the limit is 60 per project.
-    const lim = await t.api("PATCH", "/api/wallet", { key: hkey, body: { agent_spend_limit_per_project: 60 } });
+    // Upgrade to concierge costs only the difference (50 - 20 = 30), but the limit is 40 per project.
+    const lim = await t.api("PATCH", "/api/wallet", { key: hkey, body: { agent_spend_limit_per_project: 40 } });
     expect(lim.status).toBe(200);
     const over = await t.api("POST", `/api/projects/${p.id}/purchase`, { key: agentKey, body: { tier: "concierge" } });
     expect(over.status).toBe(402);
-    expect(over.body.error).toMatchObject({ code: "budget_exceeded", cost_credits: 50, spent_on_project: 30, limit: 60 });
+    expect(over.body.error).toMatchObject({ code: "budget_exceeded", cost_credits: 30, spent_on_project: 20, limit: 40 });
 
     // A 90-day pass costs 2.5x; extending the active hunter pass needs extend: true.
     await t.api("PATCH", "/api/wallet", { key: hkey, body: { agent_spend_limit_per_project: 200 } });
     const before = new Date((await t.api("GET", `/api/projects/${p.id}`, { key: agentKey })).body.pass.until).getTime();
     const ext = await t.api("POST", `/api/projects/${p.id}/purchase`, { key: agentKey, body: { tier: "hunter", term_days: 90, extend: true } });
-    expect(ext.body).toMatchObject({ charged_credits: 75, extended: true, term_days: 90 });
+    expect(ext.body).toMatchObject({ charged_credits: 40, extended: true, term_days: 90 });
     expect(new Date(ext.body.active_until).getTime() - before).toBe(90 * 24 * 3600 * 1000);
-    expect((await t.api("GET", "/api/wallet", { key: agentKey })).body.balance_credits).toBe(95);
+    expect((await t.api("GET", "/api/wallet", { key: agentKey })).body.balance_credits).toBe(140);
 
     // When the pass runs out, the project falls back to its slot tier (scout).
     const { projects } = await import("../src/db/schema");
@@ -150,7 +150,7 @@ describe("project passes by card", () => {
     const p = (await t.api("POST", "/api/projects", { key, body: { title: "Tent" } })).body;
     const co = await t.api("POST", `/api/projects/${p.id}/checkout`, { key, body: { tier: "concierge", term_days: 90 } });
     expect(co.status).toBe(201);
-    expect(co.body).toMatchObject({ product: "project_concierge_90d", amount_cents: 2000 });
+    expect(co.body).toMatchObject({ product: "project_concierge_90d", amount_cents: 1000 });
     await t.pay(co.body.checkout_id);
     const after = (await t.api("GET", `/api/projects/${p.id}`, { key })).body;
     expect(after).toMatchObject({ tier: "concierge", tier_source: "pass", pass: { tier: "concierge", active: true } });
@@ -168,9 +168,15 @@ describe("project passes by card", () => {
     const pricing = (await t.api("GET", "/api/pricing")).body;
     expect(pricing.plans[0].name).toBe("Basic");
     expect(pricing.tiers[1].passes).toEqual([
-      { term_days: 30, credits: 30, price_cents: 300, product: "project_hunter_30d" },
-      { term_days: 90, credits: 75, price_cents: 750, product: "project_hunter_90d" },
+      { term_days: 30, credits: 20, price_cents: 200, product: "project_hunter_30d" },
+      { term_days: 90, credits: 40, price_cents: 400, product: "project_hunter_90d" },
     ]);
+    expect(pricing.plans.map((x: any) => x.price_cents_per_month)).toEqual([0, 299, 799]);
+
+    // Scout passes are too small for a card payment (CREEM's fixed fee): wallet only.
+    const scout = await t.api("POST", `/api/projects/${p.id}/checkout`, { key, body: { tier: "scout" } });
+    expect(scout.status).toBe(400);
+    expect(scout.body.error).toMatchObject({ code: "use_wallet", cost_credits: 5 });
   });
 });
 

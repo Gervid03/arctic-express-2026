@@ -137,13 +137,14 @@ copy buttons. Agent docs for the human: `/SKILL.md`.
   "message": "...", "required_tier": "hunter",
   "options": [
     { "method": "slot", "description": "...", "call": { "method": "POST", "path": "/api/projects/prj_1/slot", "body": { "tier": "hunter" } } },
-    { "method": "wallet", "cost_credits": 30, "cost_credits_90_days": 75, "call": {...} },
-    { "method": "checkout", "price_cents": 300, "call": { "method": "POST", "path": "/api/projects/prj_1/checkout", "body": { "tier": "hunter", "term_days": 30 } } },
+    { "method": "wallet", "cost_credits": 20, "cost_credits_90_days": 40, "call": {...} },
+    { "method": "checkout", "price_cents": 200, "call": { "method": "POST", "path": "/api/projects/prj_1/checkout", "body": { "tier": "hunter", "term_days": 30 } } },
     { "method": "subscription", "call": { "method": "POST", "path": "/api/billing/checkout", "body": { "product": "plan_plus_monthly" } } }
   ] } }
 ```
 Render one button per option; clicking performs `call` as is. For `wallet` and `checkout`, offer a 30 / 90 day
-toggle and set `term_days` in the body.
+toggle and set `term_days` in the body. Scout passes are wallet-only (too small for a card payment), so a scout
+paywall has no `checkout` option, and `POST /api/projects/:id/checkout` with scout returns 400 `use_wallet`.
 
 ### Project passes (one project, 30 or 90 days)
 - Instantly with wallet credits: `POST /api/projects/:id/purchase` `{"tier": "hunter", "term_days": 30 | 90}`
@@ -176,7 +177,7 @@ Full seller handoff (screens, layout, errors): [`seller-ui.md`](seller-ui.md).
 
 - Become a seller: `POST /api/sellers` `{"name": "Fjell Outlet", "website"?}`
 - Profile and balance: `GET /api/sellers/me` → `{"name", "status", "balance_credits", "credits_per_delivery"}`
-- Buy credits (€10 / 100 deliveries): `POST /api/sellers/me/checkout` → `{"payment_id", "checkout_url"}`
+- Buy credits (€5 / 100 deliveries): `POST /api/sellers/me/checkout` → `{"payment_id", "checkout_url"}`
 - Offers: `GET /api/sellers/me/offers`, `POST /api/sellers/me/offers`
   `{"title", "url", "price_cents", "category": "jacket", "keywords": ["parka"], "attributes": {"warmth": "arctic", "color": "blue", "waterproof": true, "ships_to": ["FI", "SE"]}, "discount_note"?: "-20%"}`
   Sellers provide objective product facts, not user-targeting traits. Missing facts fail matching when the shopper

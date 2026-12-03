@@ -1,7 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import { InsufficientCreditsError } from "../billing/creem";
 import { accounts, projects, walletSpend, type Account, type Project } from "../db/schema";
-import { activePass, passPriceCredits, tierRank, upgradeCost, type PassTerm, type Tier } from "../domain/entitlements";
+import { activePass, MIN_CARD_PASS_CENTS, passPriceCredits, tierRank, upgradeCost, type PassTerm, type Tier } from "../domain/entitlements";
 import { ApiError } from "../domain/errors";
 import { newId } from "../domain/ids";
 import { logActivity, type Caller, type Ctx } from "./context";
@@ -54,13 +54,13 @@ export function paymentOptions(project: Project, target: Tier) {
       call: { method: "POST", path: `/api/projects/${project.id}/purchase`, body: { tier: target, term_days: 30 } },
       mcp_tool: "purchase_tier",
     },
-    {
+    ...(passPriceCredits(target, 30) * 10 >= MIN_CARD_PASS_CENTS ? [{
       method: "checkout",
       description: `A human buys a ${target} pass for this project by card (one-time, 30 or 90 days).`,
       price_cents: passPriceCredits(target, 30) * 10,
       call: { method: "POST", path: `/api/projects/${project.id}/checkout`, body: { tier: target, term_days: 30 } },
       mcp_tool: "get_project_checkout_link",
-    },
+    }] : []),
     {
       method: "slot",
       description: `Put this project on a free ${target} slot from the human's plan (POST /api/projects/${project.id}/slot).`,
