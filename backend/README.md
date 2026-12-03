@@ -11,7 +11,9 @@ cp ../.env.example .env      # set ANTHROPIC_API_KEY, KEENABLE_API_KEY, ADMIN_KE
 uv run python scripts/seed.py "Demo user"     # prints an API key
 uv run uvicorn app.main:app --port 8000
 ```
-- UI: `Authorization: Bearer <key>` on every route (spec §10.1). `GET /health` needs none.
+- **Web UI: http://localhost:8000/** (paste the key once, or open `/?key=<key>`): projects, the chat, the candidates
+  panel with 👍/👎 and notes, and per product its offers across shops, the price-history chart and the verdict.
+- REST: `Authorization: Bearer <key>` on every route (spec §10.1). `GET /health` needs none.
 - MCP: streamable HTTP at `http://localhost:8000/mcp/?key=<key>` (spec §10.2).
 - Offline (no Keenable calls, canned jackets incl. the zio.fi fake sale): `KEENABLE_FAKE=1`.
 - Without `KEENABLE_API_KEY`, search and fetch use Keenable's keyless endpoints; Time Machine and monitors need the key.
@@ -33,7 +35,12 @@ uv run uvicorn app.main:app --port 8000
 | `app/tracking.py`, `app/scheduler.py` | webhooks and rechecks → significance → event turns; jobs table |
 | `app/services.py`, `app/schema.sql`, `app/db.py` | SQLite data model (§5) |
 
-Measured on the first live turn ("I need a jacket"): 108 s, 12 varied candidates from 6 searches,
-29k input and 3k output tokens on Claude Opus 5.5 (effort medium).
+Measured: "I need a jacket" at effort medium took 108 s (12 candidates, 29k in / 3k out); "winter boots" at
+effort **low** (the default now, `AGENT_EFFORT`) took 38 s for 8 candidates.
+
+The prompt's rules for reading feedback and following up (`app/agent/prompt.py`) carry over what our tutoring
+agents got wrong with a real person: a reaction is solid but its cause is a guess; one reaction is not a rule; a
+correction must not swing to its mirror image; compare two candidates instead of asking why; a question after every
+reply is a test; the axes are a map, not a route.
 
 Credits: FastAPI, Uvicorn, the Anthropic Python SDK, the MCP Python SDK, APScheduler, httpx, python-dotenv.

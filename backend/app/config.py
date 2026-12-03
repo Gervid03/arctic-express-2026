@@ -13,7 +13,7 @@ load_dotenv(BACKEND.parent / ".env")
 DB_PATH = os.getenv("DB_PATH", str(BACKEND / "data" / "arctic.db"))
 ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
 MODEL = os.getenv("AGENT_MODEL", "claude-opus-5-5")
-EFFORT = os.getenv("AGENT_EFFORT", "medium")
+EFFORT = os.getenv("AGENT_EFFORT", "low")
 MAX_TOOL_ITERATIONS = int(os.getenv("AGENT_MAX_ITERATIONS", "24"))
 
 KEENABLE_API_KEY = os.getenv("KEENABLE_API_KEY", "")

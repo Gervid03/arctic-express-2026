@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arctic Express · shopping research</title>
+<style>
+  :root{--bg:#F4F5F2;--side:#ECEEEA;--line:#DADDD6;--line2:#C9CDC5;--ink:#15171A;--ink2:#3F443D;--mute:#5F645C;
+        --chip:#E4E7E1;--green:#0E7A62;--green-bg:#E2F3EC;--orange:#B4410E;--orange-bg:#FBE9E0;--red:#C21A1A;--blue:#2457C5}
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+  button,input,textarea{font:inherit;color:inherit}
+  button{cursor:pointer}
+  a{color:var(--green)}
+  .app{display:grid;grid-template-columns:230px 1fr;min-height:100vh}
+  aside{background:var(--side);border-right:1px solid var(--line);padding:18px 12px;display:flex;flex-direction:column;gap:14px;
+        position:sticky;top:0;height:100vh;overflow:auto}
+  .logo{font-weight:700;font-size:18px;display:flex;gap:8px;align-items:center}
+  .logo i{width:28px;height:28px;border-radius:7px;background:var(--ink);color:#7FE0C3;display:grid;place-items:center;font-style:normal}
+  .label{font-size:11px;font-weight:700;color:var(--mute);letter-spacing:.07em;text-transform:uppercase}
+  .plist{display:flex;flex-direction:column;gap:3px}
+  .plist button{border:0;background:none;text-align:left;padding:8px 10px;border-radius:8px;display:flex;justify-content:space-between;gap:6px}
+  .plist button[aria-current=true]{background:#DCE0D8;font-weight:600}
+  .badge{font-size:11px;font-weight:700;color:#fff;background:var(--red);border-radius:999px;padding:0 7px;align-self:center}
+  .btn{border:1px solid var(--ink);background:var(--ink);color:#fff;border-radius:8px;padding:8px 13px;font-weight:600;font-size:14px}
+  .btn.ghost{background:#fff;color:var(--ink)}
+  .btn.small{padding:4px 9px;font-size:13px}
+  .btn:disabled{opacity:.45;cursor:wait}
+  .muted{color:var(--mute);font-size:13px}
+  main{min-width:0}
+  .proj{display:grid;grid-template-columns:minmax(320px,420px) 1fr;height:100vh}
+  .chat{border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0;background:#FAFBF8}
+  .chat header{padding:16px 18px 10px;border-bottom:1px solid var(--line)}
+  .chat h1{margin:0;font-size:19px}
+  .brief{font-size:13px;color:var(--ink2);margin-top:6px}
+  #msgs{flex:1;overflow:auto;padding:16px 18px;display:flex;flex-direction:column;gap:12px}
+  .m{max-width:92%;padding:10px 13px;border-radius:14px;white-space:pre-wrap}
+  .m.user{align-self:flex-end;background:var(--ink);color:#F4F5F2;border-bottom-right-radius:4px}
+  .m.agent{align-self:flex-start;background:#fff;border:1px solid var(--line);border-bottom-left-radius:4px}
+  .m.system{align-self:center;font-size:13px;color:var(--mute);background:none}
+  .qs{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+  .q{border:1px solid var(--line2);background:var(--bg);border-radius:10px;padding:7px 10px;font-size:14px;text-align:left}
+  .q b{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);display:block}
+  .pending{font-size:13px;color:var(--blue);padding:0 18px 6px}
+  .composer{display:flex;gap:8px;padding:12px 18px 16px;border-top:1px solid var(--line)}
+  .composer textarea{flex:1;border:1px solid var(--line2);border-radius:10px;padding:9px 11px;resize:none;height:64px;background:#fff}
+  .thinking{font-size:13px;color:var(--mute);padding:0 18px 8px}
+  .right{overflow:auto;padding:16px 22px;display:flex;flex-direction:column;gap:14px}
+  .toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .seg button{border:1px solid var(--line2);background:#fff;padding:4px 10px;font-size:13px}
+  .seg button:first-child{border-radius:8px 0 0 8px}.seg button:last-child{border-radius:0 8px 8px 0}
+  .seg button[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .axes{display:flex;gap:6px;flex-wrap:wrap}
+  .chip{font-size:12px;background:var(--chip);border-radius:999px;padding:3px 9px;color:var(--ink2)}
+  .chip.settled{background:var(--green-bg);color:var(--green)}
+  .chip.hyp{background:#E8EEFB;color:var(--blue)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+  .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:7px;position:relative}
+  .card.shortlisted{border:2px solid var(--green)}
+  .card.eliminated{opacity:.5}
+  .card .img{height:150px;border-radius:9px;background:var(--bg) center/contain no-repeat;display:grid;place-items:center;color:var(--mute);font-size:12px}
+  .card h3{margin:0;font-size:15px;line-height:1.3}
+  .card .id{position:absolute;top:8px;left:10px;font-size:11px;font-weight:700;background:#fffd;border-radius:6px;padding:1px 6px}
+  .price{font-weight:700;font-size:19px}
+  .was{font-size:13px;color:var(--mute);text-decoration:line-through;margin-left:6px}
+  .pill{font-size:10.5px;font-weight:700;border-radius:999px;padding:2px 7px;text-transform:uppercase;letter-spacing:.04em}
+  .pill.fake{background:var(--orange);color:#fff}
+  .pill.falling{background:var(--green-bg);color:var(--green)}
+  .pill.rising{background:var(--orange-bg);color:var(--orange)}
+  .pill.short{background:var(--green);color:#fff}
+  .reason{font-size:12.5px;color:var(--ink2)}
+  .row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+  .react{display:flex;gap:6px}
+  .react input{flex:1;min-width:0;border:1px solid var(--line2);border-radius:8px;padding:5px 8px;font-size:13px}
+  .feed{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+  .feed div{font-size:14px;padding:4px 0;border-top:1px solid var(--line)}
+  .feed div:first-of-type{border-top:0}
+  dialog{border:0;border-radius:16px;padding:0;width:min(860px,94vw);box-shadow:0 20px 60px #0004}
+  dialog::backdrop{background:#0006}
+  .dlg{padding:18px 20px;display:flex;flex-direction:column;gap:12px}
+  .offers{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+  .offer{background:var(--bg);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+  .verdict{font-size:13px;border-radius:8px;padding:5px 8px}
+  .verdict.fake_sale{background:var(--orange-bg);color:#9A3412}
+  .verdict.real_drop{background:var(--green-bg);color:var(--green)}
+  .verdict.flat,.verdict.too_little_data{background:var(--chip);color:var(--ink2)}
+  .login{max-width:420px;margin:12vh auto;background:#fff;border:1px solid var(--line);border-radius:16px;padding:24px;display:flex;flex-direction:column;gap:12px}
+  .login input{border:1px solid var(--line2);border-radius:8px;padding:9px 11px}
+  .empty{margin:12vh auto;max-width:560px;display:flex;flex-direction:column;gap:12px}
+  .empty textarea{border:1px solid var(--line2);border-radius:12px;padding:12px;height:90px;background:#fff}
+  .err{color:var(--red);font-size:14px}
+  .mcp input{width:100%;font:11px ui-monospace,monospace;border:1px solid var(--line2);border-radius:6px;padding:5px;background:#fff}
+</style>
+</head>
+<body>
+<div id="login" class="login" hidden>
+  <h2 style="margin:0">Arctic Express</h2>
+  <p class="muted" style="margin:0">Paste your API key (from <code>scripts/seed.py</code>).</p>
+  <input id="keyIn" placeholder="ae_…" autocomplete="off">
+  <button class="btn" id="keyBtn">Sign in</button>
+  <div class="err" id="loginErr"></div>
+</div>
+
+<div class="app" id="app" hidden>
+  <aside>
+    <div class="logo"><i>◆</i>Arctic Express</div>
+    <button class="btn" id="newBtn">+ New project</button>
+    <div class="label">Projects</div>
+    <div class="plist" id="plist"></div>
+    <div style="margin-top:auto" class="mcp">
+      <div class="label">Your own agent (MCP)</div>
+      <input id="mcpUrl" readonly onclick="this.select()">
+      <div class="muted" style="font-size:11px;margin-top:4px">Private link. <a href="#" id="logout">Sign out</a></div>
+    </div>
+  </aside>
+
+  <main>
+    <section class="empty" id="newView">
+      <h1 style="margin:0">What are you looking for?</h1>
+      <p class="muted" style="margin:0">As vague as you like. You'll get a deliberately varied first set, then react to it in your own words.</p>
+      <textarea id="newIn" placeholder="a jacket"></textarea>
+      <div class="row"><button class="btn" id="newGo">Start</button><span class="muted" id="newWait"></span></div>
+      <div class="err" id="newErr"></div>
+    </section>
+
+    <section class="proj" id="projView" hidden>
+      <div class="chat">
+        <header>
+          <h1 id="pTitle"></h1>
+          <div class="brief" id="pBrief"></div>
+        </header>
+        <div id="msgs"></div>
+        <div class="pending" id="pending" hidden></div>
+        <div class="thinking" id="thinking" hidden></div>
+        <form class="composer" id="chatForm">
+          <textarea id="chatIn" placeholder="React, answer, or ask… (Enter to send)"></textarea>
+          <button class="btn" id="sendBtn">Send</button>
+        </form>
+      </div>
+      <div class="right">
+        <div class="feed" id="feed" hidden><div class="label" style="border:0">Updates</div></div>
+        <div class="toolbar">
+          <div class="seg" id="filter">
+            <button data-s="" aria-pressed="true">Active</button><button data-s="shortlisted">Shortlist</button><button data-s="eliminated">Eliminated</button><button data-s="all">All</button>
+          </div>
+          <span class="muted" id="count"></span>
+        </div>
+        <div class="axes" id="axes"></div>
+        <div class="grid" id="grid"></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<dialog id="dlg"><div class="dlg" id="dlgBody"></div></dialog>
+
+<script>
+const $ = s => document.querySelector(s);
+let KEY = localStorage.getItem("ae_key") || new URLSearchParams(location.search).get("key") || "";
+let PID = null, FILTER = "", FEED_SINCE = {}, BUSY = false;
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, {...opts, headers: {"Content-Type": "application/json", "Authorization": "Bearer " + KEY, ...(opts.headers || {})}});
+  const t = await r.text(); let d; try { d = JSON.parse(t) } catch { d = t }
+  if (!r.ok) throw new Error((d && d.detail) ? (typeof d.detail === "string" ? d.detail : JSON.stringify(d.detail)) : r.status + " " + t);
+  return d;
+}
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const eur = (c, cur) => c == null ? "—" : (cur && cur !== "EUR" ? cur + " " : "€") + (c / 100).toFixed(2);
+
+// ---------------------------------------------------------------- login
+async function boot() {
+  if (!KEY) { $("#login").hidden = false; return; }
+  try { await api("/projects"); } catch { localStorage.removeItem("ae_key"); KEY = ""; $("#login").hidden = false; return; }
+  localStorage.setItem("ae_key", KEY);
+  $("#login").hidden = true; $("#app").hidden = false;
+  $("#mcpUrl").value = location.origin + "/mcp/?key=" + KEY;
+  await loadProjects();
+  const h = +location.hash.slice(1); if (h) openProject(h);
+  setInterval(pollFeed, 20000);
+}
+$("#keyBtn").onclick = () => { KEY = $("#keyIn").value.trim(); boot().catch(e => $("#loginErr").textContent = e.message); };
+$("#logout").onclick = e => { e.preventDefault(); localStorage.removeItem("ae_key"); location.reload(); };
+
+// ---------------------------------------------------------------- projects
+async function loadProjects() {
+  const ps = await api("/projects");
+  $("#plist").innerHTML = ps.map(p => `<button data-id="${p.id}" aria-current="${p.id === PID}">
+    <span>${esc(p.title)}<br><span class="muted">${p.candidate_count} candidates · ${p.status}</span></span>
+    ${p.unread_feed ? `<span class="badge">${p.unread_feed}</span>` : ""}</button>`).join("") || `<span class="muted">None yet</span>`;
+  $("#plist").querySelectorAll("button").forEach(b => b.onclick = () => openProject(+b.dataset.id));
+}
+$("#newBtn").onclick = () => { PID = null; location.hash = ""; $("#projView").hidden = true; $("#newView").hidden = false; loadProjects(); $("#newIn").focus(); };
+$("#newGo").onclick = async () => {
+  const m = $("#newIn").value.trim(); if (!m || BUSY) return;
+  BUSY = true; $("#newGo").disabled = true; $("#newErr").textContent = "";
+  const t0 = Date.now(), tick = setInterval(() => $("#newWait").textContent = `Searching real shops… ${Math.round((Date.now() - t0) / 1000)} s`, 500);
+  try { const r = await api("/projects", {method: "POST", body: JSON.stringify({message: m})}); await openProject(r.project_id); $("#newIn").value = ""; }
+  catch (e) { $("#newErr").textContent = e.message; }
+  finally { clearInterval(tick); $("#newWait").textContent = ""; $("#newGo").disabled = false; BUSY = false; }
+};
+
+async function openProject(id) {
+  PID = id; location.hash = id;
+  $("#newView").hidden = true; $("#projView").hidden = false;
+  await Promise.all([loadProjects(), renderProject(), renderMessages(), renderCandidates(), pollFeed()]);
+}
+
+async function renderProject() {
+  const p = await api(`/projects/${PID}`);
+  $("#pTitle").textContent = p.title;
+  $("#pBrief").textContent = p.brief || "";
+  const ax = p.axes.map(a => `<span class="chip ${a.state === "settled" ? "settled" : ""}" title="${esc(a.note)}">${esc(a.name)}: ${esc((a.values || []).join(" · "))}</span>`);
+  const cs = p.constraints.map(c => `<span class="chip settled">✓ ${esc(c.kind)}: ${esc(JSON.stringify(c.value))}</span>`);
+  const hs = p.hypotheses.filter(h => h.status === "open").slice(0, 4).map(h => `<span class="chip hyp" title="our guess, not a filter">? ${esc(h.statement)} (${Math.round(h.confidence * 100)}%)</span>`);
+  $("#axes").innerHTML = [...cs, ...hs, ...ax].join("");
+}
+
+// ---------------------------------------------------------------- chat
+let LAST_QUESTIONS = [];
+async function renderMessages() {
+  const ms = await api(`/projects/${PID}/messages`);
+  $("#msgs").innerHTML = ms.map((m, i) => {
+    const qs = (m.role === "agent" && i === ms.length - 1) ? LAST_QUESTIONS : [];
+    return `<div class="m ${m.role === "user" ? "user" : (m.channel === "system" ? "system" : "agent")}">${esc(m.content)}${m.channel === "mcp" ? ' <span class="muted">· via MCP</span>' : ""}
+      ${qs.length ? `<div class="qs">${qs.map(q => `<div class="q"><b>${q.kind === "check" ? "checking a guess" : "next decision"}</b>${esc(q.text)}</div>`).join("")}</div>` : ""}</div>`;
+  }).join("");
+  $("#msgs").scrollTop = 1e9;
+  const notes = await api(`/projects/${PID}/notes`);
+  const waiting = notes.filter(n => n.author === "user" && n.seen_by_turn == null).length;
+  $("#pending").hidden = !waiting;
+  $("#pending").textContent = `${waiting} reaction${waiting > 1 ? "s" : ""} on candidates waiting: they're read with your next message.`;
+}
+$("#chatIn").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("#chatForm").requestSubmit(); } });
+$("#chatForm").onsubmit = async e => {
+  e.preventDefault();
+  const m = $("#chatIn").value.trim(); if (!m || BUSY) return;
+  BUSY = true; $("#sendBtn").disabled = true; $("#chatIn").value = "";
+  $("#msgs").insertAdjacentHTML("beforeend", `<div class="m user">${esc(m)}</div>`); $("#msgs").scrollTop = 1e9;
+  const t0 = Date.now(); $("#thinking").hidden = false;
+  const tick = setInterval(() => $("#thinking").textContent = `Researching… ${Math.round((Date.now() - t0) / 1000)} s`, 500);
+  try { const r = await api(`/projects/${PID}/chat`, {method: "POST", body: JSON.stringify({message: m})}); LAST_QUESTIONS = r.questions || []; }
+  catch (err) { $("#msgs").insertAdjacentHTML("beforeend", `<div class="m system err">${esc(err.message)}</div>`); }
+  finally { clearInterval(tick); $("#thinking").hidden = true; $("#sendBtn").disabled = false; BUSY = false; }
+  await Promise.all([renderMessages(), renderCandidates(), renderProject(), loadProjects()]);
+};
+
+// ---------------------------------------------------------------- candidates
+$("#filter").querySelectorAll("button").forEach(b => b.onclick = () => {
+  FILTER = b.dataset.s; $("#filter").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); renderCandidates();
+});
+async function renderCandidates() {
+  let cs = await api(`/projects/${PID}/candidates`);
+  const active = cs.filter(c => c.status === "candidate" || c.status === "shortlisted").length;
+  if (FILTER === "") cs = cs.filter(c => c.status === "candidate" || c.status === "shortlisted");
+  else if (FILTER !== "all") cs = cs.filter(c => c.status === FILTER);
+  $("#count").textContent = `${active} in play`;
+  $("#grid").innerHTML = cs.map(card).join("") || `<span class="muted">Nothing here.</span>`;
+  $("#grid").querySelectorAll("[data-open]").forEach(el => el.onclick = () => openProduct(+el.dataset.open));
+  $("#grid").querySelectorAll("form.react").forEach(f => f.onsubmit = e => { e.preventDefault(); note(+f.dataset.id, f.querySelector("input").value); });
+  $("#grid").querySelectorAll("[data-quick]").forEach(b => b.onclick = () => note(+b.dataset.id, b.dataset.quick));
+}
+function card(c) {
+  const o = c.best_offer || {};
+  const attrs = Object.entries(c.attributes || {}).slice(0, 4).map(([k, v]) => `<span class="chip">${esc(v)}</span>`).join("");
+  return `<div class="card ${c.status}">
+    <span class="id">#${c.product_id}</span>
+    <div class="img" data-open="${c.product_id}" style="${c.image_url ? `background-image:url('${esc(c.image_url)}')` : ""}">${c.image_url ? "" : "no picture"}</div>
+    <h3 data-open="${c.product_id}" style="cursor:pointer">${esc(c.name)}${c.variant ? ` <span class="muted">· ${esc(c.variant)}</span>` : ""}</h3>
+    <div class="row"><span class="price">${eur(o.price_cents, o.currency)}</span>${o.was_price_cents ? `<span class="was">${eur(o.was_price_cents, o.currency)}</span>` : ""}</div>
+    <div class="row muted">${esc(o.shop || "")}${c.offer_count > 1 ? ` · ${c.offer_count} shops` : ""}
+      ${o.fake_sale ? `<span class="pill fake" title="${esc(o.fake_sale_reason)}">fake sale</span>` : ""}
+      ${o.trend && o.trend !== "flat" ? `<span class="pill ${o.trend}">${o.trend}</span>` : ""}
+      ${c.status === "shortlisted" ? `<span class="pill short">shortlist</span>` : ""}</div>
+    <div class="row">${attrs}</div>
+    ${c.reason ? `<div class="reason">${esc(c.reason)}</div>` : ""}
+    ${c.status === "eliminated" ? "" : `<div class="row"><button class="btn ghost small" data-quick="I like this one" data-id="${c.product_id}">👍</button>
+      <button class="btn ghost small" data-quick="Not for me" data-id="${c.product_id}">👎</button>
+      ${c.note_count ? `<span class="muted">${c.note_count} note${c.note_count > 1 ? "s" : ""}</span>` : ""}</div>
+    <form class="react" data-id="${c.product_id}"><input placeholder="Say why, in your words"><button class="btn small">Note</button></form>`}
+  </div>`;
+}
+async function note(pid, text) {
+  if (!text.trim()) return;
+  await api(`/projects/${PID}/notes`, {method: "POST", body: JSON.stringify({product_id: pid, text})});
+  await Promise.all([renderMessages(), renderCandidates()]);
+}
+
+// ---------------------------------------------------------------- product dialog
+async function openProduct(id) {
+  const p = await api(`/products/${id}`);
+  const hist = await Promise.all(p.offers.map(o => api(`/offers/${o.offer_id}/history`)));
+  $("#dlgBody").innerHTML = `
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">#${p.id} ${esc(p.name)}</h2><button class="btn ghost small" onclick="dlg.close()">Close</button></div>
+    ${p.status_reason ? `<div class="muted">${esc(p.status_reason)}</div>` : ""}
+    ${chart(p.offers, hist)}
+    <div class="offers">${p.offers.map((o, i) => `<div class="offer">
+      <div class="row" style="justify-content:space-between"><b>${esc(o.shop)}</b>${o.monitor_id ? '<span class="pill falling">watched</span>' : ""}</div>
+      <div><span class="price">${eur(o.price_cents, o.currency)}</span>${o.was_price_cents ? `<span class="was">${eur(o.was_price_cents, o.currency)}</span>` : ""}</div>
+      <div class="verdict ${hist[i].verdict}">${({fake_sale: "Fake sale", real_drop: "Real drop", flat: "No real change", too_little_data: "Too little history"})[hist[i].verdict] || hist[i].verdict}: ${esc(hist[i].reason)}</div>
+      <div class="muted">${hist[i].points.length} price points · <a href="${esc(o.url)}" target="_blank" rel="noopener">open shop</a></div>
+      <button class="btn small" data-buy="${o.offer_id}">Buy here</button></div>`).join("")}</div>
+    ${p.notes.length ? `<div><div class="label">Notes</div>${p.notes.map(n => `<div class="muted">${n.author === "agent" ? "Agent asks" : "You"}: ${esc(n.text)}</div>`).join("")}</div>` : ""}`;
+  $("#dlgBody").querySelectorAll("[data-buy]").forEach(b => b.onclick = async () => {
+    const r = await api(`/projects/${PID}/buy`, {method: "POST", body: JSON.stringify({offer_id: +b.dataset.buy})});
+    window.open(r.url, "_blank"); dlg.close(); openProject(PID);
+  });
+  dlg.showModal();
+}
+function chart(offers, hist) {
+  const series = hist.map((h, i) => ({shop: offers[i].shop, pts: h.points.filter(p => p.price_cents).map(p => ({t: Date.parse(p.capture_at || p.observed_at), v: p.price_cents / 100}))})).filter(s => s.pts.length);
+  const all = series.flatMap(s => s.pts); if (all.length < 2) return `<div class="muted">No price history yet: promote it and the Time Machine fills this in.</div>`;
+  const W = 800, H = 200, P = 34, t0 = Math.min(...all.map(p => p.t)), t1 = Math.max(...all.map(p => p.t)) || t0 + 1,
+        v0 = Math.min(...all.map(p => p.v)) * .95, v1 = Math.max(...all.map(p => p.v)) * 1.05;
+  const x = t => P + (W - 2 * P) * (t1 === t0 ? .5 : (t - t0) / (t1 - t0)), y = v => H - P - (H - 2 * P) * (v - v0) / ((v1 - v0) || 1);
+  const cols = ["#0E7A62", "#2457C5", "#B4410E", "#7A3EB1", "#3F443D"];
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;background:var(--bg);border-radius:12px">
+    <text x="${P}" y="18" font-size="11" fill="#5F645C">€${v1.toFixed(0)}</text><text x="${P}" y="${H - 8}" font-size="11" fill="#5F645C">€${v0.toFixed(0)} · ${new Date(t0).toLocaleDateString()} → ${new Date(t1).toLocaleDateString()}</text>
+    ${series.map((s, i) => { const pts = s.pts.sort((a, b) => a.t - b.t); return `<polyline fill="none" stroke="${cols[i % 5]}" stroke-width="2.5" points="${pts.map(p => x(p.t) + "," + y(p.v)).join(" ")}"/>
+      ${pts.map(p => `<circle cx="${x(p.t)}" cy="${y(p.v)}" r="3.5" fill="${cols[i % 5]}"><title>${s.shop} €${p.v.toFixed(2)} ${new Date(p.t).toLocaleDateString()}</title></circle>`).join("")}
+      <text x="${W - P}" y="${16 + 14 * i}" text-anchor="end" font-size="12" fill="${cols[i % 5]}">${esc(s.shop)}</text>`; }).join("")}</svg>`;
+}
+
+// ---------------------------------------------------------------- feed
+async function pollFeed() {
+  if (!PID) return;
+  const items = await api(`/projects/${PID}/feed?since=${FEED_SINCE[PID] || 0}`).catch(() => []);
+  const box = $("#feed");
+  if (items.length) {
+    FEED_SINCE[PID] = items[items.length - 1].id;
+    items.forEach(i => box.insertAdjacentHTML("beforeend", `<div><b>${esc(i.kind.replace("_", " "))}</b> · ${esc(i.text)}</div>`));
+    box.hidden = false;
+  }
+}
+boot();
+</script>
+</body>
+</html>

@@ -6,7 +6,10 @@ from __future__ import annotations
 
 import contextlib
 
+from pathlib import Path
+
 from fastapi import FastAPI
+from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 
 from . import config, db, scheduler
@@ -28,3 +31,10 @@ app = FastAPI(title="Arctic Express backend", version="0.1.0", lifespan=lifespan
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 app.include_router(router)
 app.mount("/mcp", mcp.streamable_http_app())
+
+UI = Path(__file__).resolve().parent.parent / "ui" / "index.html"
+
+
+@app.get("/", include_in_schema=False)
+def ui() -> FileResponse:
+    return FileResponse(UI)
