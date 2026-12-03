@@ -254,7 +254,9 @@ async function renderProject() {
   $("#pTitle").textContent = p.title;
   $("#pBrief").textContent = p.brief || "";
   const ax = p.axes.map(a => `<span class="chip ${a.state === "settled" ? "settled" : ""}" title="${esc(a.note)}">${esc(a.name)}: ${esc((a.values || []).join(" · "))}</span>`);
-  const cs = p.constraints.map(c => `<span class="chip settled">✓ ${esc(c.kind)}: ${esc(JSON.stringify(c.value))}</span>`);
+  // max_price is stored in integer cents (the agent's tool contract); show it as money, not as the raw number
+  const cval = c => c.kind === "max_price" && typeof c.value === "number" ? `under €${(c.value / 100).toLocaleString("en", {maximumFractionDigits: 2})}` : typeof c.value === "string" ? c.value : JSON.stringify(c.value);
+  const cs = p.constraints.map(c => `<span class="chip settled">✓ ${esc(c.kind.replace(/_/g, " "))}: ${esc(cval(c))}</span>`);
   const hs = p.hypotheses.filter(h => h.status === "open").slice(0, 4).map(h => `<span class="chip hyp" title="our guess, not a filter">? ${esc(h.statement)} (${Math.round(h.confidence * 100)}%)</span>`);
   $("#axes").innerHTML = [...cs, ...hs, ...ax].join("");
 }
