@@ -133,7 +133,7 @@
     <section class="empty" id="newView">
       <h1 style="margin:0">What are you looking for?</h1>
       <p class="muted" style="margin:0">As vague as you like. You'll get a deliberately varied first set, then react to it in your own words.</p>
-      <textarea id="newIn" placeholder="a jacket"></textarea>
+      <textarea id="newIn" placeholder="a jacket (Enter to start)"></textarea>
       <div class="row"><button class="btn" id="newGo">Start</button><span class="muted" id="newWait"></span></div>
       <div class="err" id="newErr"></div>
     </section>
@@ -288,6 +288,11 @@ function showThinking() {
   $("#thinking").hidden = !t0; $("#sendBtn").disabled = !!t0;
   if (t0) $("#thinking").textContent = `Researching… ${Math.round((Date.now() - t0) / 1000)} s`;
 }
+// Enter sends, Shift+Enter is a new line: the chat, the new-project box and the sign-in fields alike
+const onEnter = (sel, act) => $(sel).addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); act(); } });
+onEnter("#newIn", () => $("#newGo").click());
+onEnter("#nameIn", () => $("#startBtn").click());
+onEnter("#keyIn", () => $("#keyBtn").click());
 $("#chatIn").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("#chatForm").requestSubmit(); } });
 $("#chatForm").onsubmit = async e => {
   e.preventDefault();
