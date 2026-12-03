@@ -42,6 +42,11 @@
   .qs{display:flex;flex-direction:column;gap:6px;margin-top:8px}
   .q{border:1px solid var(--line2);background:var(--bg);border-radius:10px;padding:7px 10px;font-size:14px;text-align:left}
   .q b{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);display:block}
+  .exs{display:flex;flex-direction:column;gap:5px;margin-top:9px}
+  .ex{display:flex;justify-content:space-between;gap:10px;border:1px solid var(--line);border-radius:9px;padding:6px 9px;text-decoration:none;color:var(--ink);font-size:13.5px;background:var(--bg)}
+  .ex:hover{border-color:var(--ink)}
+  .ex span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .ex .muted{white-space:nowrap}
   .pending{font-size:13px;color:var(--blue);padding:0 18px 6px}
   .composer{display:flex;gap:8px;padding:12px 18px 16px;border-top:1px solid var(--line)}
   .composer textarea{flex:1;border:1px solid var(--line2);border-radius:10px;padding:9px 11px;resize:none;height:64px;background:#fff}
@@ -158,7 +163,8 @@
 <script>
 const $ = s => document.querySelector(s);
 let KEY = localStorage.getItem("ae_key") || new URLSearchParams(location.search).get("key") || "";
-let PID = null, FILTER = "", FEED_SINCE = {}, BUSY = false;
+let PID = null, FILTER = "", FEED_SINCE = {}, CREATING = false;
+const SENT = {};  // pid -> time a message was sent from this page (the reply is pending)
 
 async function api(path, opts = {}) {
   const r = await fetch(path, {...opts, headers: {"Content-Type": "application/json", "Authorization": "Bearer " + KEY, ...(opts.headers || {})}});
@@ -179,6 +185,9 @@ async function boot() {
   await loadProjects();
   const h = +location.hash.slice(1); if (h) openProject(h);
   setInterval(pollFeed, 20000);
+  setInterval(showThinking, 500);
+  setInterval(() => { if (PID && SENT[PID]) { const pid = PID; api(`/projects/${pid}/messages`).then(ms => {
+    const l = ms[ms.length - 1]; if (pid === PID && l && l.role !== "user") { delete SENT[pid]; renderMessages(); renderCandidates(); renderProject(); loadProjects(); } }).catch(() => {}); } }, 4000);
 }
 $("#keyBtn").onclick = () => { KEY = $("#keyIn").value.trim(); boot().catch(e => $("#loginErr").textContent = e.message); };
 $("#logout").onclick = e => { e.preventDefault(); localStorage.removeItem("ae_key"); location.reload(); };
@@ -187,18 +196,20 @@ $("#logout").onclick = e => { e.preventDefault(); localStorage.removeItem("ae_ke
 async function loadProjects() {
   const ps = await api("/projects");
   $("#plist").innerHTML = ps.map(p => `<button data-id="${p.id}" aria-current="${p.id === PID}">
-    <span>${esc(p.title)}<br><span class="muted">${p.candidate_count} candidates · ${p.status}</span></span>
+    <span>${esc(p.title)}<br><span class="muted">${SENT[p.id] ? "researching…" : `${p.candidate_count} candidates · ${p.status}`}</span></span>
     ${p.unread_feed ? `<span class="badge">${p.unread_feed}</span>` : ""}</button>`).join("") || `<span class="muted">None yet</span>`;
   $("#plist").querySelectorAll("button").forEach(b => b.onclick = () => openProject(+b.dataset.id));
 }
 $("#newBtn").onclick = () => { PID = null; location.hash = ""; $("#projView").hidden = true; $("#newView").hidden = false; loadProjects(); $("#newIn").focus(); };
 $("#newGo").onclick = async () => {
-  const m = $("#newIn").value.trim(); if (!m || BUSY) return;
-  BUSY = true; $("#newGo").disabled = true; $("#newErr").textContent = "";
-  const t0 = Date.now(), tick = setInterval(() => $("#newWait").textContent = `Searching real shops… ${Math.round((Date.now() - t0) / 1000)} s`, 500);
-  try { const r = await api("/projects", {method: "POST", body: JSON.stringify({message: m})}); await openProject(r.project_id); $("#newIn").value = ""; }
-  catch (e) { $("#newErr").textContent = e.message; }
-  finally { clearInterval(tick); $("#newWait").textContent = ""; $("#newGo").disabled = false; BUSY = false; }
+  const m = $("#newIn").value.trim(); if (!m || CREATING) return;
+  CREATING = true; $("#newGo").disabled = true; $("#newErr").textContent = ""; $("#newIn").value = "";
+  const t0 = Date.now(), tick = setInterval(() => $("#newWait").textContent = `Starting… ${Math.round((Date.now() - t0) / 1000)} s (you can open other projects meanwhile)`, 500);
+  const req = api("/projects", {method: "POST", body: JSON.stringify({message: m})});
+  setTimeout(loadProjects, 800);  // the project exists at once; show it in the list
+  try { const r = await req; if (PID === null && !$("#newView").hidden) await openProject(r.project_id); else loadProjects(); }
+  catch (e) { $("#newErr").textContent = e.message; $("#newIn").value = m; }
+  finally { clearInterval(tick); $("#newWait").textContent = ""; $("#newGo").disabled = false; CREATING = false; }
 };
 
 async function openProject(id) {
@@ -208,7 +219,9 @@ async function openProject(id) {
 }
 
 async function renderProject() {
-  const p = await api(`/projects/${PID}`);
+  const pid = PID;
+  const p = await api(`/projects/${pid}`);
+  if (pid !== PID) return;
   $("#pTitle").textContent = p.title;
   $("#pBrief").textContent = p.brief || "";
   const ax = p.axes.map(a => `<span class="chip ${a.state === "settled" ? "settled" : ""}" title="${esc(a.note)}">${esc(a.name)}: ${esc((a.values || []).join(" · "))}</span>`);
@@ -218,32 +231,48 @@ async function renderProject() {
 }
 
 // ---------------------------------------------------------------- chat
-let LAST_QUESTIONS = [];
 async function renderMessages() {
-  const ms = await api(`/projects/${PID}/messages`);
+  const pid = PID;
+  const ms = await api(`/projects/${pid}/messages`);
+  if (pid !== PID) return;  // the user moved on while this loaded
   $("#msgs").innerHTML = ms.map((m, i) => {
-    const qs = (m.role === "agent" && i === ms.length - 1) ? LAST_QUESTIONS : [];
+    const meta = m.meta || {}, last = i === ms.length - 1;
+    const qs = (m.role === "agent" && last) ? (meta.questions || []) : [];
+    const ex = m.role === "agent" ? (meta.examples || []) : [];
     return `<div class="m ${m.role === "user" ? "user" : (m.channel === "system" ? "system" : "agent")}">${esc(m.content)}${m.channel === "mcp" ? ' <span class="muted">· via MCP</span>' : ""}
+      ${ex.length ? `<div class="exs">${ex.map(e => `<a class="ex" href="${esc(e.url)}" target="_blank" rel="noopener"><span>${esc(e.title)}</span><span class="muted">${esc(e.kind || "")}${e.price ? " · " + esc(e.price) : ""}</span></a>`).join("")}</div>` : ""}
       ${qs.length ? `<div class="qs">${qs.map(q => `<div class="q"><b>${q.kind === "check" ? "checking a guess" : "next decision"}</b>${esc(q.text)}</div>`).join("")}</div>` : ""}</div>`;
   }).join("");
   $("#msgs").scrollTop = 1e9;
-  const notes = await api(`/projects/${PID}/notes`);
-  const waiting = notes.filter(n => n.author === "user" && n.seen_by_turn == null).length;
-  $("#pending").hidden = !waiting;
-  $("#pending").textContent = `${waiting} reaction${waiting > 1 ? "s" : ""} on candidates waiting: they're read with your next message.`;
+  const lastMsg = ms[ms.length - 1];
+  const waiting = lastMsg && lastMsg.role === "user" && (Date.now() - Date.parse(lastMsg.created_at)) < 240000;
+  if (waiting) { SENT[pid] = SENT[pid] || Date.parse(lastMsg.created_at); } else { delete SENT[pid]; }
+  showThinking();
+  const notes = await api(`/projects/${pid}/notes`);
+  if (pid !== PID) return;
+  const waitingNotes = notes.filter(n => n.author === "user" && n.seen_by_turn == null).length;
+  $("#pending").hidden = !waitingNotes;
+  $("#pending").textContent = `${waitingNotes} reaction${waitingNotes > 1 ? "s" : ""} on candidates waiting: they're read with your next message.`;
+}
+function showThinking() {
+  const t0 = SENT[PID];
+  $("#thinking").hidden = !t0; $("#sendBtn").disabled = !!t0;
+  if (t0) $("#thinking").textContent = `Researching… ${Math.round((Date.now() - t0) / 1000)} s`;
 }
 $("#chatIn").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("#chatForm").requestSubmit(); } });
 $("#chatForm").onsubmit = async e => {
   e.preventDefault();
-  const m = $("#chatIn").value.trim(); if (!m || BUSY) return;
-  BUSY = true; $("#sendBtn").disabled = true; $("#chatIn").value = "";
-  $("#msgs").insertAdjacentHTML("beforeend", `<div class="m user">${esc(m)}</div>`); $("#msgs").scrollTop = 1e9;
-  const t0 = Date.now(); $("#thinking").hidden = false;
-  const tick = setInterval(() => $("#thinking").textContent = `Researching… ${Math.round((Date.now() - t0) / 1000)} s`, 500);
-  try { const r = await api(`/projects/${PID}/chat`, {method: "POST", body: JSON.stringify({message: m})}); LAST_QUESTIONS = r.questions || []; }
-  catch (err) { $("#msgs").insertAdjacentHTML("beforeend", `<div class="m system err">${esc(err.message)}</div>`); }
-  finally { clearInterval(tick); $("#thinking").hidden = true; $("#sendBtn").disabled = false; BUSY = false; }
-  await Promise.all([renderMessages(), renderCandidates(), renderProject(), loadProjects()]);
+  const pid = PID, m = $("#chatIn").value.trim(); if (!m || SENT[pid]) return;
+  SENT[pid] = Date.now(); $("#chatIn").value = "";
+  $("#msgs").insertAdjacentHTML("beforeend", `<div class="m user">${esc(m)}</div>`); $("#msgs").scrollTop = 1e9; showThinking();
+  let err = null;
+  try { await api(`/projects/${pid}/chat`, {method: "POST", body: JSON.stringify({message: m})}); }
+  catch (e) { err = e; }
+  delete SENT[pid];
+  loadProjects();
+  if (pid !== PID) return;  // a background project finished: its list entry updates, this view stays as it is
+  await Promise.all([renderMessages(), renderCandidates(), renderProject()]);
+  if (err) $("#msgs").insertAdjacentHTML("beforeend", `<div class="m system err">${esc(err.message)}</div>`);
 };
 
 // ---------------------------------------------------------------- candidates
@@ -251,12 +280,14 @@ $("#filter").querySelectorAll("button").forEach(b => b.onclick = () => {
   FILTER = b.dataset.s; $("#filter").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); renderCandidates();
 });
 async function renderCandidates() {
-  let cs = await api(`/projects/${PID}/candidates`);
+  const pid = PID;
+  let cs = await api(`/projects/${pid}/candidates`);
+  if (pid !== PID) return;
   const active = cs.filter(c => c.status === "candidate" || c.status === "shortlisted").length;
   if (FILTER === "") cs = cs.filter(c => c.status === "candidate" || c.status === "shortlisted");
   else if (FILTER !== "all") cs = cs.filter(c => c.status === FILTER);
   $("#count").textContent = `${active} in play`;
-  $("#grid").innerHTML = cs.map(card).join("") || `<span class="muted">Nothing here.</span>`;
+  $("#grid").innerHTML = cs.map(card).join("") || `<span class="muted">${FILTER === "" ? "No candidates yet: while the request is broad the agent shows example links in the chat, and saves candidates once it's narrow. React to the examples in the chat." : "Nothing here."}</span>`;
   $("#grid").querySelectorAll("[data-open]").forEach(el => el.onclick = () => openProduct(+el.dataset.open));
   $("#grid").querySelectorAll("form.react").forEach(f => f.onsubmit = e => { e.preventDefault(); note(+f.dataset.id, f.querySelector("input").value); });
   $("#grid").querySelectorAll("[data-quick]").forEach(b => b.onclick = () => note(+b.dataset.id, b.dataset.quick));

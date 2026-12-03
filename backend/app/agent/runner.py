@@ -144,6 +144,18 @@ class Turn:
             return safe("set_axes", {"axes": axes}, run)
 
         @beta_tool
+        def scan(query: str, n: int = 10) -> str:
+            """Fast look at what exists: a web search only, no product pages read, nothing saved (a second or two).
+            Returns title, url, shop, the price if the search snippet shows one, and a snippet. Use it to map the space
+            and give the person examples while the request is still broad; several scans per turn are fine.
+
+            Args:
+                query: A shopping search query.
+                n: How many results (max 20).
+            """
+            return safe("scan", {"query": query}, lambda: research.scan(query, n=min(max(n, 1), 20)))
+
+        @beta_tool
         def find_candidates(query: str, n: int = 8) -> str:
             """Search the web for products and read each product page (price, was price, 30-day lowest, sizes, image).
             Returns UNSAVED candidates with a ref; save the ones you choose with add_candidates. One query per region of
@@ -439,14 +451,16 @@ class Turn:
                 "ok": bool(ex("UPDATE jobs SET enabled=0 WHERE id=? AND project_id=?", job_id, t.project_id) or True)})
 
         @beta_tool
-        def respond(message: str, questions: list[dict[str, Any]] | None = None) -> str:
+        def respond(message: str, questions: list[dict[str, Any]] | None = None,
+                    examples: list[dict[str, Any]] | None = None) -> str:
             """Finish the turn: the reply the person (or their agent) reads. Call exactly once, last.
 
             Args:
                 message: Short prose: what changed and why.
                 questions: Up to two: {"kind": "decide", "text": "...", "axis": "warmth"} and/or {"kind": "check", "text": "...", "hypothesis_id": 31}.
+                examples: While nothing is saved as a candidate yet: up to 8 links from your scans that show the kinds you describe, each {"title": "...", "url": "...", "price": "€29" or null, "kind": "which option it illustrates"}.
             """
-            t.response = {"message": message, "questions": (questions or [])[:2]}
+            t.response = {"message": message, "questions": (questions or [])[:2], "examples": (examples or [])[:8]}
             return t._rec("respond", {}, {"ok": True, "note": "Turn complete. Stop here."})
 
         # raw Keenable fallback (§8.2): nothing is written to the database
@@ -491,7 +505,7 @@ class Turn:
             """
             return safe("keenable_tm_versions", {"url": url}, lambda: keenable().tm_versions(url))
 
-        return [get_project_state, get_product, set_axes, find_candidates, add_candidates, inspect_offer, find_offers,
+        return [get_project_state, get_product, set_axes, scan, find_candidates, add_candidates, inspect_offer, find_offers,
                 price_history, promote, watch, unwatch, eliminate, shortlist, upsert_hypothesis, set_constraint,
                 drop_constraint, add_note, update_brief, notify, schedule, unschedule, respond,
                 keenable_search, keenable_fetch, keenable_tm_fetch, keenable_tm_versions]
@@ -539,7 +553,7 @@ def run_loop(turn: Turn, context: str) -> tuple[int, int]:
         text = "".join(getattr(b, "text", "") for b in last.content if getattr(b, "type", "") == "text").strip()
         if last.stop_reason == "refusal":
             text = "I can't help with that request."
-        turn.response = {"message": text or "(no reply)", "questions": []}
+        turn.response = {"message": text or "(no reply)", "questions": [], "examples": []}
     return tin, tout
 
 
@@ -565,9 +579,10 @@ def run_turn(project_id: int, trigger: str, message: str | None = None, channel:
             ex("UPDATE turns SET status='failed', error=?, finished_at=?, tool_log_json=? WHERE id=?",
                f"{type(e).__name__}: {e}", now(), dumps(turn.log), turn_id)
             raise
-        resp = {"turn_id": turn_id, **(turn.response or {"message": "", "questions": []}),
+        resp = {"turn_id": turn_id, "questions": [], "examples": [], **(turn.response or {"message": ""}),
                 "candidate_changes": turn.changes, "notes_added": turn.notes_added}
-        services.add_message(project_id, "agent", channel if trigger == "chat" else "system", resp["message"], turn_id)
+        services.add_message(project_id, "agent", channel if trigger == "chat" else "system", resp["message"], turn_id,
+                             meta={"questions": resp["questions"], "examples": resp["examples"]})
         with tx() as c:
             c.executemany("UPDATE notes SET seen_by_turn=? WHERE id=?", [(turn_id, n) for n in notes_before])
             c.execute("""UPDATE turns SET status='done', response_json=?, tool_log_json=?, input_tokens=?, output_tokens=?,

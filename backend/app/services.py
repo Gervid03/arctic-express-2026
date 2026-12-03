@@ -75,9 +75,10 @@ def constraint_value(project_id: int, kind: str) -> Any:
 
 
 # ------------------------------------------------------------------------- messages
-def add_message(project_id: int, role: str, channel: str, content: str, turn_id: int | None = None) -> int:
-    return ex("INSERT INTO messages(project_id, role, channel, content, turn_id, created_at) VALUES (?,?,?,?,?,?)",
-              project_id, role, channel, content, turn_id, now())
+def add_message(project_id: int, role: str, channel: str, content: str, turn_id: int | None = None,
+                meta: dict | None = None) -> int:
+    return ex("INSERT INTO messages(project_id, role, channel, content, turn_id, meta_json, created_at) VALUES (?,?,?,?,?,?,?)",
+              project_id, role, channel, content, turn_id, dumps(meta or {}), now())
 
 
 def messages(project_id: int, limit: int = 200) -> list[dict]:

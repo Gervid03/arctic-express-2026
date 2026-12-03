@@ -29,6 +29,9 @@ def _connect() -> sqlite3.Connection:
 def init() -> None:
     with tx() as c:
         c.executescript(_SCHEMA)
+        cols = {r[1] for r in c.execute("PRAGMA table_info(messages)")}
+        if "meta_json" not in cols:  # databases created before questions were stored per message
+            c.execute("ALTER TABLE messages ADD COLUMN meta_json TEXT NOT NULL DEFAULT '{}'")
 
 
 @contextmanager

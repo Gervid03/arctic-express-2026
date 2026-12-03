@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+import re
 from typing import Any
 
 from . import config, deals, services
@@ -28,6 +29,25 @@ def _extract(page: dict) -> dict | None:
         "in_stock": d.get("in_stock"), "sizes": d.get("sizes_in_stock") or [],
         "attributes": d.get("attributes") or {},
     }
+
+
+_PRICE = re.compile(r"(?:(€|\$|£|EUR|USD|GBP)\s?(\d[\d\s.,]*\d|\d))|(?:(\d[\d\s.,]*\d|\d)\s?(€|EUR|kr|zł))")
+
+
+def scan(query: str, n: int = 10) -> list[dict]:
+    """Search only (no page reads): what kinds of products exist, with the price if the snippet shows one."""
+    out = []
+    for r in client().search(query, max_results=n):
+        snip = (r.get("snippet") or r.get("description") or "")
+        m = _PRICE.search(snip) or _PRICE.search(r.get("title") or "")
+        price = None
+        if m:
+            cur = m.group(1) or m.group(4)
+            num = (m.group(2) or m.group(3)).replace(" ", "")
+            price = f"{cur} {num}" if cur else num
+        out.append({"title": r.get("title"), "url": r.get("url"), "shop": shop_of(r.get("url") or ""),
+                    "price": price, "snippet": snip[:240]})
+    return out
 
 
 def find_candidates(query: str, n: int = 8) -> list[dict]:

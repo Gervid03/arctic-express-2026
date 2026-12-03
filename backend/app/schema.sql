@@ -9,7 +9,8 @@ CREATE TABLE IF NOT EXISTS projects (
 );
 CREATE TABLE IF NOT EXISTS messages (
   id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects(id), role TEXT NOT NULL,
-  channel TEXT NOT NULL, content TEXT NOT NULL, turn_id INTEGER, created_at TEXT NOT NULL
+  channel TEXT NOT NULL, content TEXT NOT NULL, turn_id INTEGER, meta_json TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS axes (
   id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects(id), name TEXT NOT NULL,
