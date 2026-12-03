@@ -1,6 +1,6 @@
 # Backend specification
 
-Status: **draft v1, 3.12 ~14:00**, agreed in chat between Gergely and Claude. Branch: `backend`.
+Status: **draft v1, 3.12 ~15:05**, agreed in chat between Gergely and Claude. Branch: `backend`.
 Background: [`architecture.md`](architecture.md) (the team meeting and the sketch), [`keenable.md`](keenable.md).
 
 ## 1. The vision in one paragraph
