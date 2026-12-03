@@ -247,10 +247,12 @@ class Turn:
                 for c in research.find_offers(product_id):
                     services.add_offer(product_id, c)
                 detail = services.product_detail(product_id)
-                verdicts = []
-                for o in detail["offers"][:4]:
-                    h = research.price_history(o["offer_id"])
-                    verdicts.append({"offer_id": o["offer_id"], "shop": o["shop"], "verdict": h["verdict"], "reason": h["reason"]})
+                from concurrent.futures import ThreadPoolExecutor
+                offers = detail["offers"][:4]
+                with ThreadPoolExecutor(max_workers=4) as pool:  # each offer's history in parallel
+                    hs = list(pool.map(lambda o: research.price_history(o["offer_id"], max_captures=4), offers))
+                verdicts = [{"offer_id": o["offer_id"], "shop": o["shop"], "verdict": h["verdict"], "reason": h["reason"]}
+                            for o, h in zip(offers, hs)]
                 priced = [o for o in services.product_detail(product_id)["offers"] if o["price_cents"]]
                 watched = None
                 if priced:

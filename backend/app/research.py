@@ -1,6 +1,7 @@
 """Keenable-backed research operations (spec §8.1): plain code the agent's tools and the scheduler call."""
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -101,19 +102,19 @@ def price_history(offer_id: int, max_captures: int = 5) -> dict:
     if len(dates) > max_captures:
         step = (len(dates) - 1) / (max_captures - 1)
         dates = [dates[round(i * step)] for i in range(max_captures)]
-    for at in dates:
-        as_of = _after(at)
+    def read(at: str):
         try:
-            pages = k.tm_fetch([o["url"]], as_of=as_of, prompt=PRICE_PROMPT)
+            pages = k.tm_fetch([o["url"]], as_of=_after(at), prompt=PRICE_PROMPT)
         except KeenableError as e:
-            err = str(e)
-            break
+            return at, None, str(e)
         page = pages[0] if pages else {}
-        if page.get("status") == "not_captured":
-            continue
-        c = _extract(page)
-        if c and c["price_cents"]:
-            services.add_point(offer_id, c, source="time_machine", capture_at=at)
+        return at, (None if page.get("status") == "not_captured" else _extract(page)), None
+
+    with ThreadPoolExecutor(max_workers=5) as pool:  # captures in parallel (Keenable allows 10 req/s)
+        for at, c, e in pool.map(read, dates):
+            err = e or err
+            if c and c["price_cents"]:
+                services.add_point(offer_id, c, source="time_machine", capture_at=at)
     hist = services.history(offer_id)
     current = services.offer(offer_id)
     earlier = [p for p in hist if p["source"] == "time_machine"] or hist[:-1]
