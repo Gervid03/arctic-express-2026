@@ -149,6 +149,12 @@ def test_meter_and_flush_labels_and_debits(creem):
     assert wallets.wallet("research-agent")["balance"] == 996_000
 
 
+def test_fetch_cost_is_summed_per_result(creem):
+    per_url = {"usage": {"cost": {"amount": 0.004, "currency": "usd"}}}
+    wallets.meter("POST", "/v1/fetch", {"results": [per_url, per_url, {"status": "error"}]})
+    assert wallets.available("research-agent") == 1_000_000 - 8000
+
+
 def test_flush_retries_without_double_charging(creem):
     creem.fail_next_debits = 4  # outlasts the client's own 3 retries
     wallets.meter("POST", "/v1/fetch", search_response(0.01))

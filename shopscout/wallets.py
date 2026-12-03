@@ -206,8 +206,7 @@ def meter(method: str, path: str, response: dict) -> None:
     cat = keenable_category(method, path)
     if not cat:
         return
-    usage = (response or {}).get("usage") or {}
-    usd = float(((usage.get("cost") or {}).get("amount")) or 0)
+    usd = _usage_usd(response)
     if not usd:
         usd = float(os.getenv(f"FALLBACK_USD_{cat.upper()}", "0"))
     amount = usd_to_micro_eur(usd)
@@ -215,6 +214,18 @@ def meter(method: str, path: str, response: dict) -> None:
         return
     agent, task = current()
     add_ledger(agent, "debit", amount, cat, task, state="pending", usd=usd)
+
+
+def _usage_usd(response: dict) -> float:
+    """Keenable reports cost at the top (search) or per result (fetch, one per URL)."""
+    def cost(u) -> float:
+        return float(((u or {}).get("cost") or {}).get("amount") or 0)
+    response = response or {}
+    usd = cost(response.get("usage"))
+    for r in response.get("results") or []:
+        if isinstance(r, dict):
+            usd += cost(r.get("usage"))
+    return usd
 
 
 def add_ledger(agent: str, side: str, amount: int, category: str, task: str, state: str,
