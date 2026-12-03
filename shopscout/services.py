@@ -268,7 +268,7 @@ def track_price(user: str, url: str, target_price: float | None = None,
     with wallets.spend_as("tracking-agent", wallets.task_id("track", user, url)):
         m = k().create_page_monitor(
             url, watch_for, webhook_url=f"{PUBLIC_URL}/keenable-webhook", metadata={"user": user},
-            name=f"{user}: {url}"[:200],
+            name=f"{user}: {url}"[:200], interval=os.getenv("TRACKER_INTERVAL", "1h"),
             idempotency_key=hashlib.sha1(f"{user}|{url}|{watch_for}".encode()).hexdigest())
         wallets.record_result("tracker_created")
     store.add_tracker(m["id"], user, url, target_price, watch_for,
@@ -292,6 +292,64 @@ def stop_tracking(user: str, monitor_id: str) -> dict:
             raise
     store.delete_tracker(monitor_id)
     return {"stopped": monitor_id}
+
+
+def _alert_from_change(user: str, monitor_id: str, url: str, version, title, summary,
+                       items) -> bool:
+    """One alert per monitor version, whichever path (webhook, poll, check now) sees it first."""
+    if store.event_seen(f"kv:{monitor_id}:{version}"):
+        return False
+    store.add_alert(user, monitor_id, url, title, summary, items)
+    wallets.record_result("alert_delivered", "tracking-agent", "mon_" + monitor_id)
+    return True
+
+
+def poll_trackers(user: str | None = None) -> int:
+    """Pull new page versions from Keenable, so alerts arrive even when Keenable can't reach
+    our webhook (no public URL, venue Wi-Fi). Listing versions is free."""
+    n = 0
+    for t in store.all_trackers(user):
+        try:
+            vers = k().monitor_versions(t["monitor_id"], limit=10).get("data", [])
+        except KeenableError as e:
+            print(f"[trackers] {t['monitor_id']}: {e.status}")
+            continue
+        for v in vers:
+            if v.get("version", 1) > 1 and v.get("notified"):
+                n += _alert_from_change(t["user"], t["monitor_id"], t["url"], v["version"],
+                                        v.get("title"), v.get("summary"), v.get("items"))
+    return n
+
+
+def check_tracker_now(user: str, monitor_id: str, wait_s: float = 45) -> dict:
+    """Run a tracker's check right away (a paid Keenable run) and report what it found."""
+    if store.tracker_owner(monitor_id) != user:
+        raise UserError("Not your tracker.")
+    url = next((t["url"] for t in store.list_trackers(user) if t["monitor_id"] == monitor_id), "")
+    with wallets.spend_as("tracking-agent", wallets.task_id("track", user, url)):
+        run = k().trigger_monitor(monitor_id)
+    deadline = time.time() + wait_s
+    while run.get("status") in ("queued", "running", "pending") and time.time() < deadline:
+        time.sleep(2)
+        run = k().get_run(monitor_id, run["id"])
+    if run.get("status") != "completed":
+        return {"status": run.get("status"), "error": run.get("error"),
+                "message": "The check is still running. Alerts will appear when it finishes."}
+    ch = run.get("changes") or {}
+    alerted = False
+    if ch.get("notified"):
+        alerted = _alert_from_change(user, monitor_id, url, ch.get("version"), None,
+                                     ch.get("summary"), ch.get("items"))
+    if ch.get("baseline"):
+        msg = "First check done: this is the baseline. Changes show up from the next check."
+    elif ch.get("notified"):
+        msg = ch.get("summary") or "Your condition was met."
+    elif ch.get("changed"):
+        msg = "The page changed, but not in a way you asked to be told about."
+    else:
+        msg = "No change since the last check."
+    return {"status": "completed", "changed": bool(ch.get("changed")),
+            "notified": bool(ch.get("notified")), "alerted": alerted, "message": msg}
 
 
 def alerts(user: str, only_new: bool = False) -> list[dict]:

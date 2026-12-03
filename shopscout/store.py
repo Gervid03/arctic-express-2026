@@ -97,6 +97,13 @@ def list_trackers(user: str) -> list[dict]:
     return out
 
 
+def all_trackers(user: str | None = None) -> list[dict]:
+    q, args = "SELECT monitor_id, user, url FROM trackers", ()
+    if user:
+        q, args = q + " WHERE user=?", (user,)
+    return [dict(r) for r in db().execute(q, args)]
+
+
 def tracker_secret(monitor_id: str) -> str | None:
     row = db().execute("SELECT secret FROM trackers WHERE monitor_id=?", (monitor_id,)).fetchone()
     return row["secret"] if row else None

@@ -315,7 +315,7 @@ document.addEventListener("click", async e => {
   if (act==="newproj"){ newProjectChat(); return; }
   b.disabled = true;
   const label = b.textContent;
-  if (act==="deal") b.textContent = "Checking…";
+  if (act==="deal" || act==="checknow") b.textContent = "Checking…";
   try {
     if (act==="deal"){
       const d = await api("/api/deal", {url: b.dataset.url});
@@ -326,6 +326,9 @@ document.addEventListener("click", async e => {
       if (raw === null) return;
       const r = await api("/api/track", {url: b.dataset.url, target_price: raw ? +raw : null});
       toast("Tracking started: " + r.watching_for);
+    } else if (act==="checknow"){
+      const r = await api("/api/trackers/check", {monitor_id: b.dataset.id});
+      toast(r.message); loadAlerts(); refreshBadge();
     } else if (act==="stop"){
       await api("/api/trackers/stop", {monitor_id: b.dataset.id}); loadAlerts();
     } else if (act==="refresh"){
@@ -386,7 +389,7 @@ function alertCard(a){ return `<div class="card alert"><span class="dot"></span>
 async function loadAlerts(){
   const [al, tr] = await Promise.all([api("/api/alerts"), api("/api/trackers")]);
   $("#alerts").innerHTML = al.length ? al.map(alertCard).join("") : `<p class="muted">No alerts yet.</p>`;
-  $("#trackers").innerHTML = tr.length ? tr.map(t=>`<div class="card row" style="justify-content:space-between"><div><b>${esc(t.url)}</b><div class="muted">${esc(t.watch_for)}</div></div><button class="btn ghost small" data-act="stop" data-id="${esc(t.monitor_id)}">Stop</button></div>`).join("") : `<p class="muted">Not tracking anything. Use “Track” on any offer.</p>`;
+  $("#trackers").innerHTML = tr.length ? tr.map(t=>`<div class="card row" style="justify-content:space-between"><div><b>${esc(t.url)}</b><div class="muted">${esc(t.watch_for)}</div></div><div class="row"><button class="btn ghost small" data-act="checknow" data-id="${esc(t.monitor_id)}">Check now</button><button class="btn ghost small" data-act="stop" data-id="${esc(t.monitor_id)}">Stop</button></div></div>`).join("") : `<p class="muted">Not tracking anything. Use “Track” on any offer.</p>`;
   $("#alertBadge").hidden = true;
 }
 async function refreshBadge(){

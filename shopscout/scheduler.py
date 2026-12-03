@@ -21,6 +21,9 @@ def start() -> BackgroundScheduler:
     s.add_job(services.snapshot_tracked_prices, "interval",
               hours=float(os.getenv("PRICE_SNAPSHOT_HOURS", "1")), id="snapshot_prices",
               max_instances=1, coalesce=True)
+    s.add_job(services.poll_trackers, "interval",
+              minutes=float(os.getenv("TRACKER_POLL_MINUTES", "5")), id="poll_trackers",
+              max_instances=1, coalesce=True)
     s.start()
     print("[scheduler] started:", [j.id for j in s.get_jobs()])
     return s

@@ -201,7 +201,7 @@ def check_deal(k: Keenable, url: str, days: int = 180) -> dict:
         hist = price_history(k, url, days=days, reference_price=price)
     except KeenableError as e:
         if e.status == 403 and not _is_target_blocked(e):
-            _TM_OFF_UNTIL = time.time() + 3600
+            _TM_OFF_UNTIL = time.time() + 600  # short: Keenable may switch it on any time
             return {"url": url, "current": cur, "verdict": "unknown", "reason": TM_OFF_REASON}
         raise
     s = hist.get("stats") or {}

@@ -267,6 +267,11 @@ def api_trackers(u, b, r):
     return services.list_trackers(u)
 
 
+@route("/api/trackers/check", ["POST"])
+def api_tracker_check(u, b, r):
+    return services.check_tracker_now(u, b["monitor_id"])
+
+
 @route("/api/trackers/stop", ["POST"])
 def api_tracker_stop(u, b, r):
     return services.stop_tracking(u, b["monitor_id"])
@@ -469,10 +474,11 @@ async def keenable_webhook(request: Request) -> JSONResponse:
         changes = (data.get("run") or {}).get("changes") or {}
         user = (event.get("metadata") or {}).get("user") or store.tracker_owner(monitor_id)
         if user:
-            store.add_alert(user, monitor_id, page.get("url", ""), page.get("title"),
-                            page.get("summary") or changes.get("summary"),
-                            page.get("items") or changes.get("items"))
-            wallets.record_result("alert_delivered", "tracking-agent", "mon_" + monitor_id)
+            services._alert_from_change(
+                user, monitor_id, page.get("url", ""),
+                changes.get("version") or page.get("version") or event.get("id") or msg_id,
+                page.get("title"), page.get("summary") or changes.get("summary"),
+                page.get("items") or changes.get("items"))
     elif event.get("type") == "monitor.disabled":
         print(f"[keenable] monitor disabled: {monitor_id}")
     return JSONResponse({"ok": True})

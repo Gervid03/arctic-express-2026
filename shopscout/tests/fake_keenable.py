@@ -136,6 +136,12 @@ class FakeKeenable(Keenable):
             self.monitors[mid] = body
             return {"id": mid, "type": body.get("type", "search"), "status": "active",
                     "webhook": {"secret": "whsec_dGVzdHNlY3JldHRlc3RzZWNyZXQ="}}
+        if path.endswith("/versions") and path.startswith("/v1/monitors/"):
+            return {"data": [{"id": "ver_1", "version": 1, "notified": False}], "has_more": False}
+        if path.endswith("/trigger") or "/runs/" in path:
+            mid = path.split("/")[3]
+            return {"id": "mrun_fake", "monitor_id": mid, "status": "completed",
+                    "changes": {"changed": False, "notified": False, "baseline": False, "version": 1}}
         if method == "DELETE" and path.startswith("/v1/monitors/"):
             if self.monitors.pop(path.rsplit("/", 1)[1], None) is None:
                 raise KeenableError(404, {"error": "not found"})
