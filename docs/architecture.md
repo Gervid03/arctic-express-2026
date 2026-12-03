@@ -3,6 +3,24 @@
 This is what we decided in the planning meeting, plus answers to the questions we left open. The transcript stays out
 of the repo. Idea background: [`ideas.md`](ideas.md). API details: [`keenable.md`](keenable.md), [`creem.md`](creem.md).
 
+## The sketch
+![The team's sketch of the architecture and the UI](img/sketch-2026-12-03.jpg)
+
+How we read the drawing; correct anything that's misread:
+- **Top half (the server).** The agent was first drawn outside, in the chain, and is crossed out. It now sits
+  **inside the server**, between the scheduler and the front doors (the vertical "AGENT"). The scheduler (monitoring,
+  scheduled re-checks, new-offer searches) talks to **Keenable**, which reads the **WWW**. There is a **database**,
+  and **CREEM** sits inside the server.
+- **Front doors:** **① UI** or **② MCP**, so a **client** uses the UI **or** a **client agent** uses the MCP. The
+  client agent asks for "jacket" and we come back with "what qualities matter?". **③ is still blank**; the seller
+  page is the obvious candidate.
+- **Sellers** have their own box outside the server, with an arrow in (ads; see Payments).
+- A long line runs from the client agent to Keenable: their agent can call Keenable directly. Our value has to be
+  what Keenable alone doesn't give it: the preferences, the candidates, the tracking and the verified history.
+- **Bottom half (the UI).** A **projects** grid (one card per project, e.g. a jacket). A project opens to one column
+  per **site** (site 1, 2, 3), each with a **price-history chart** under it. A **chat** with the agent ("jacket")
+  feeds the **candidates** panel. Each candidate shows **site, reviews, price, trend, options**, with product cards.
+
 ## The shape
 A **shopping research service** that a person or their own AI agent can use. It has two front doors onto the same backend:
 - **Web UI** (Lovable): a person uses it directly.
@@ -27,8 +45,9 @@ what goes on it; the scheduler just runs it.
 - **User** → many **projects** ("winter jacket", "laptop").
 - **Project** → the **chat** (person or their agent ↔ the inside agent) and the **preferences/filters** pulled out
   of it (type, warmth, size, colour, budget, shipping country, deadline, platforms).
-- **Project** → **candidates**: product, shop, price, options/sizes, URL, image, reviews, source. Also each
-  candidate's **price history** and **watch status** (Monitor id, last check).
+- **Project** → **candidates**: product, shop (site), price, **trend**, options/sizes, URL, image, reviews,
+  source. Also each candidate's **price history**, which draws the chart per site, and its **watch status** (Monitor
+  id, last check). The history comes from Time Machine captures (from before today) plus our own Monitor runs (from now on).
 - **Alerts**: a sale, a size back in stock, a price under the target.
 
 ## The flow (UX)
