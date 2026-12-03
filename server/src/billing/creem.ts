@@ -21,6 +21,17 @@ export interface CheckoutRequest {
   successUrl: string;
   customerEmail?: string;
   units?: number;
+  /** Free trial for a subscription product (CREEM `trial_period_days`). */
+  trialPeriodDays?: number;
+}
+
+/** One line of a CREEM customer-credits ledger. */
+export interface CreditEntry {
+  id: string;
+  transactionId: string | null;
+  side: "credit" | "debit";
+  amount: number;
+  createdAt: string;
 }
 
 /** The subset of the CREEM API this server uses. */
@@ -37,6 +48,10 @@ export interface CreemGateway {
   /** @throws InsufficientCreditsError */
   debit(accountId: string, amount: number, reference: string, idempotencyKey: string): Promise<{ transactionId: string }>;
   getBalance(accountId: string): Promise<number>;
+  /** Newest first. */
+  listCreditEntries(accountId: string, limit: number): Promise<CreditEntry[]>;
+  /** A one-time link to CREEM's customer portal (invoices, payment method, cancel). */
+  createPortalLink(customerId: string): Promise<string>;
 }
 
 export function signPayload(rawBody: string, secret: string): string {
@@ -81,6 +96,7 @@ export class HttpCreemGateway implements CreemGateway {
       metadata: req.metadata,
       success_url: req.successUrl,
       units: req.units,
+      trial_period_days: req.trialPeriodDays || undefined,
       customer: req.customerEmail ? { email: req.customerEmail } : undefined,
     });
     return { id: r.id, checkoutUrl: r.checkout_url };
@@ -154,6 +170,28 @@ export class HttpCreemGateway implements CreemGateway {
     const r = await this.call<{ balance: string }>("GET", `/v1/customer-credits/accounts/${accountId}/balance`);
     return Number(r.balance);
   }
+
+  async listCreditEntries(accountId: string, limit: number) {
+    const r = await this.call<{ data?: any[]; items?: any[] }>(
+      "GET",
+      `/v1/customer-credits/accounts/${accountId}/entries?limit=${limit}`,
+    );
+    const rows = (r.data ?? r.items ?? []).map(
+      (e): CreditEntry => ({
+        id: e.id,
+        transactionId: e.transaction_id ?? null,
+        side: e.side,
+        amount: Number(e.amount),
+        createdAt: e.created_at,
+      }),
+    );
+    return rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, limit);
+  }
+
+  async createPortalLink(customerId: string) {
+    const r = await this.call<{ customer_portal_link: string }>("POST", "/v1/customers/billing", { customer_id: customerId });
+    return r.customer_portal_link;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -175,7 +213,7 @@ export interface FakeProductInfo {
 export class FakeCreemGateway implements CreemGateway {
   readonly mode = "fake" as const;
   readonly checkouts = new Map<string, FakeCheckout>();
-  private accounts = new Map<string, { customerId: string; name: string; balance: number }>();
+  private accounts = new Map<string, { customerId: string; name: string; balance: number; entries: CreditEntry[] }>();
   private txByKey = new Map<string, string>();
   private subscriptions = new Map<string, { customerId: string; productId: string; status: string; metadata: Record<string, string> }>();
 
@@ -206,10 +244,11 @@ export class FakeCreemGateway implements CreemGateway {
     let subscription: Record<string, any> | undefined;
     if (info.recurring) {
       const subId = newId("sub_fake");
-      this.subscriptions.set(subId, { customerId: customer.id, productId: ch.productId, status: "active", metadata: ch.metadata });
+      const status = ch.trialPeriodDays ? "trialing" : "active";
+      this.subscriptions.set(subId, { customerId: customer.id, productId: ch.productId, status, metadata: ch.metadata });
       subscription = {
         id: subId,
-        status: "active",
+        status,
         product: { id: ch.productId },
         customer,
         metadata: ch.metadata,
@@ -228,10 +267,11 @@ export class FakeCreemGateway implements CreemGateway {
         product: { id: ch.productId, price: info.priceCents, currency: "EUR" },
         customer,
         order: { id: newId("ord_fake"), amount: info.priceCents * (ch.units ?? 1), currency: "EUR", status: "paid" },
-        subscription: subscription ? { id: subscription.id, status: "active" } : undefined,
+        subscription: subscription ? { id: subscription.id, status: subscription.status, current_period_end_date: subscription.current_period_end_date } : undefined,
       }),
     ];
-    if (subscription) {
+    if (subscription?.status === "trialing") events.push(this.event("subscription.trialing", subscription));
+    else if (subscription) {
       events.push(this.event("subscription.active", subscription));
       events.push(this.event("subscription.paid", subscription));
     }
@@ -289,7 +329,7 @@ export class FakeCreemGateway implements CreemGateway {
     const existing = await this.findCreditAccount(customerId, name);
     if (existing) return existing;
     const id = newId("cca_fake");
-    this.accounts.set(id, { customerId, name, balance: 0 });
+    this.accounts.set(id, { customerId, name, balance: 0, entries: [] });
     return { id };
   }
 
@@ -301,6 +341,7 @@ export class FakeCreemGateway implements CreemGateway {
     if (sign < 0 && a.balance < amount) throw new InsufficientCreditsError(accountId);
     a.balance += sign * amount;
     const transactionId = newId("cct_fake");
+    a.entries.unshift({ id: newId("cce_fake"), transactionId, side: sign > 0 ? "credit" : "debit", amount, createdAt: new Date().toISOString() });
     this.txByKey.set(key, transactionId);
     return { transactionId };
   }
@@ -313,5 +354,11 @@ export class FakeCreemGateway implements CreemGateway {
   }
   async getBalance(accountId: string) {
     return this.accounts.get(accountId)?.balance ?? 0;
+  }
+  async listCreditEntries(accountId: string, limit: number) {
+    return (this.accounts.get(accountId)?.entries ?? []).slice(0, limit);
+  }
+  async createPortalLink(customerId: string) {
+    return `${this.publicUrl}/dev/portal/${encodeURIComponent(customerId)}`;
   }
 }

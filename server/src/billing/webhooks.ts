@@ -105,7 +105,7 @@ async function onCheckoutCompleted(ctx: Ctx, o: Record<string, any>) {
     const sub = o.subscription ?? {};
     await setPlan(ctx, account, plan, {
       subscriptionId: idOf(sub),
-      status: "active",
+      status: typeof sub.status === "string" ? sub.status : "active",
       periodEnd: sub.current_period_end_date,
     });
     return true;

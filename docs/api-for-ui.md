@@ -141,9 +141,13 @@ Render one button per option; clicking performs `call` as is.
 - Pricing page: `GET /api/pricing` (tiers, plans with slots, credit prices).
 - Start a checkout: `POST /api/billing/checkout` `{"product": "plan_plus_monthly" | "plan_pro_monthly" | "wallet_credits_200"}`
   → `{"payment_id", "checkout_url", "amount_cents"}`. Open `checkout_url` in a new tab.
+  First-time Plus checkouts also return `"trial_days": 7, "due_today_cents": 0`: show "7 days free" on the button.
+  During the trial `GET /api/me` has `account.plan_status: "trialing"` (the plan works as normal).
 - When the user comes back: `POST /api/billing/payments/:payment_id/sync`, then refetch `/api/me` and `/api/wallet`.
   (Webhooks do this automatically when the server has a public URL; sync covers local dev.)
 - Change plan (prorated): `POST /api/billing/plan/change` `{"plan": "plus" | "pro"}`. Cancel: `POST /api/billing/plan/cancel`.
+- "Manage billing" button (invoices, card, cancel): `POST /api/billing/portal` → `{"portal_url"}`, open it in a new tab.
+  409 `no_customer` until the account has paid something; hide the button then.
 - Agent spend limit (humans only): `PATCH /api/wallet` `{"agent_spend_limit_per_project": 100}`.
 - Test card: `4111 1111 1111 1111`, any future date, any CVC.
 
@@ -154,6 +158,25 @@ Render one button per option; clicking performs `call` as is.
 - Offers: `GET /api/sellers/me/offers`, `POST /api/sellers/me/offers`
   `{"title", "url", "price_cents", "category": "jacket", "keywords": ["parka"], "discount_note"?: "-20%"}`
 - Demand (anonymized): `GET /api/sellers/demand` → `[{ "category", "projects", "avg_budget_cents" }]`
+- Pause / edit an offer: `PATCH /api/sellers/me/offers/:id` `{"active": false}`
+
+### Seller ads dashboard
+`GET /api/sellers/me/dashboard`, one call for the whole page:
+```json
+{
+  "seller": { "name": "Fjell Outlet", "status": "active", "balance_credits": 99 },
+  "totals": { "deliveries": 1, "credits_spent": 1, "active_offers": 1, "reach_now": 1 },
+  "offers": [{ "id": "off_...", "title": "...", "category": "jacket", "price_cents": 11900, "active": true,
+               "deliveries": 1, "credits_spent": 1, "last_delivery_at": "...", "matching_projects_now": 1 }],
+  "by_category": [{ "category": "jacket", "offers": 1, "deliveries": 1 }],
+  "demand": [{ "category": "jacket", "projects": 3, "avg_budget_cents": 15000 }],
+  "ledger": [{ "side": "debit", "amount": 1, "created_at": "...", "transaction_id": "cct_..." },
+             { "side": "credit", "amount": 100, "created_at": "...", "transaction_id": "cct_..." }],
+  "ledger_source": "creem"
+}
+```
+Suggested layout: KPI tiles from `seller` + `totals`, an offers table, a demand bar chart, and the ledger as a
+list (green credit, red debit). `status: "out_of_credits"` → show a top-up banner (`POST /api/sellers/me/checkout`).
 
 ## Full reference
 - `GET /openapi.json` lists every route.

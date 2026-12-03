@@ -12,7 +12,16 @@ import { mySeller } from "./sellers";
 
 async function startCheckout(
   ctx: Ctx,
-  input: { productKey: ProductKey; accountId?: string; sellerId?: string; metadata: Record<string, string>; units?: number; successPath: string; email?: string | null },
+  input: {
+    productKey: ProductKey;
+    accountId?: string;
+    sellerId?: string;
+    metadata: Record<string, string>;
+    units?: number;
+    successPath: string;
+    email?: string | null;
+    trialDays?: number;
+  },
 ) {
   const productId = ctx.catalog.productId(input.productKey, ctx.creem.mode === "fake");
   const paymentId = newId("pay");
@@ -23,6 +32,7 @@ async function startCheckout(
     successUrl: `${ctx.config.publicUrl}${input.successPath}`,
     customerEmail: input.email ?? undefined,
     units: input.units,
+    trialPeriodDays: input.trialDays,
   });
   await ctx.db.insert(payments).values({
     id: paymentId,
@@ -39,6 +49,7 @@ async function startCheckout(
     product: input.productKey,
     amount_cents: spec.priceCents * (input.units ?? 1),
     currency: spec.currency,
+    ...(input.trialDays ? { trial_days: input.trialDays, due_today_cents: 0 } : {}),
     instructions: "Open checkout_url in a browser and pay. Access is granted automatically when CREEM confirms the payment.",
   };
 }
@@ -60,10 +71,13 @@ export async function createAccountCheckout(ctx: Ctx, caller: Caller, input: { p
       throw new ApiError(409, "already_subscribed", `Already on the ${current} plan. Use POST /api/billing/plan/change to switch.`, {
         current_plan: current,
       });
+    // The trial is for first-time subscribers only.
+    const trialDays = account.creemSubscriptionId ? 0 : PLAN_INFO[plan].trialDays;
     return startCheckout(ctx, {
       productKey: key,
       accountId: account.id,
-      metadata: { kind: "plan", account_id: account.id, plan },
+      trialDays,
+      metadata: { kind: "plan", account_id: account.id, plan, ...(trialDays ? { trial_days: String(trialDays) } : {}) },
       successPath: "/billing/success",
       email: account.email,
     });
@@ -140,6 +154,22 @@ export async function syncPayment(ctx: Ctx, caller: Caller, paymentId: string) {
   await processCreemEvent(ctx, { id: `sync:${checkout.id}`, eventType: "checkout.completed", object: checkout });
   const fresh = await getPayment(ctx, caller, paymentId);
   return { payment_id: p.id, status: fresh.status, creem_status: checkout.status, synced: true };
+}
+
+/**
+ * A link to CREEM's customer portal, where a human manages the payment method,
+ * downloads invoices and cancels. Works for buyers and sellers alike.
+ */
+export async function createPortalLink(ctx: Ctx, caller: Caller) {
+  requireHuman(caller, "Opening the billing portal");
+  let customerId = caller.account.creemCustomerId;
+  if (!customerId) {
+    const seller = await mySeller(ctx, caller).catch(() => null);
+    customerId = seller?.creemCustomerId ?? null;
+  }
+  if (!customerId)
+    throw new ApiError(409, "no_customer", "No payments yet, so there is nothing to manage. Pay a checkout first (POST /api/billing/checkout).");
+  return { portal_url: await ctx.creem.createPortalLink(customerId), note: "Open in a browser. The link is single-use and expires." };
 }
 
 export async function setAgentSpendLimit(ctx: Ctx, caller: Caller, limit: number) {

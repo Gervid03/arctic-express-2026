@@ -45,13 +45,19 @@ A **plan** (Free / Plus / Pro) is how many projects of each tier a human can hav
 | Pro | €12.99/mo | unlimited | 10 | 3 |
 
 A higher slot can host a lower tier. Archiving a project frees its slot. On a downgrade, the newest
-projects are moved down until everything fits.
+projects are moved down until everything fits. Plus starts with a **7-day free trial** on the first
+subscription (CREEM `trial_period_days`).
+
+Humans manage invoices, the card and cancellation in **CREEM's customer portal**
+(`POST /api/billing/portal`). Sellers get an **ads dashboard** (`GET /api/sellers/me/dashboard`):
+balance, deliveries and spend per offer, current reach, demand by category, and the ledger read straight
+from CREEM's customer-credits entries.
 
 | Customer | How | CREEM feature |
 |---|---|---|
-| Humans | Plan slots (above). | Subscriptions, upgrades with proration |
+| Humans | Plan slots (above). | Subscriptions, free trial, upgrades with proration, customer portal |
 | Agents | Use their human's slots; otherwise wallet credits per project: scout 10, hunter 30, concierge 80 (1 credit = €0.10). Upgrades charge the difference. A human tops up once (€20 = 200 credits) and sets a per-project spend limit. | One-time checkout + customer credits |
-| Sellers | €10 per 100 sponsored deliveries: 1 credit per (offer, project), labeled "Sponsored", never mixed into the ranking, never shown to concierge. | One-time checkout + customer credits |
+| Sellers | €10 per 100 sponsored deliveries: 1 credit per (offer, project), labeled "Sponsored", never mixed into the ranking, never shown to concierge. | One-time checkout + customer credits (+ ledger entries for the dashboard) |
 
 Effective project tier = `max(slot tier, tier bought with credits)`.
 
@@ -95,4 +101,8 @@ webhooks cannot reach the server (local dev) or arrive late. A payment is fulfil
 
 - Real auth for humans (`/api/auth/login` is email-only, for the demo).
 - Rate limiting.
-- Verified against the real CREEM sandbox (only fake mode is tested so far).
+- Webhooks from a public URL (locally, payments are fulfilled through the sync endpoint).
+
+Verified against CREEM test mode on 3 Dec: product setup, wallet top-up (credit 200), Plus subscription,
+seller credits (credit 100), a sponsored delivery (debit 1), an agent tier purchase (debit 30), plus→pro
+upgrade, the customer portal link, the ledger entries and a checkout with a 7-day trial.

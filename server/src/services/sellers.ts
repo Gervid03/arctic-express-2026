@@ -1,6 +1,7 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { InsufficientCreditsError } from "../billing/creem";
 import { offerImpressions, offers, projects, sellers, type Offer, type Project, type Seller } from "../db/schema";
+import { ENTITLEMENTS, maxTier } from "../domain/entitlements";
 import { ApiError, badRequest, notFound } from "../domain/errors";
 import { newId } from "../domain/ids";
 import type { Caller, Ctx } from "./context";
@@ -168,6 +169,108 @@ export async function sponsoredFor(ctx: Ctx, project: Project, slots: number) {
     discount_note: offer.discountNote,
     note: "Paid placement. Not part of the agent's own ranking.",
   }));
+}
+
+/**
+ * Everything the seller ads dashboard shows: balance, totals, per-offer
+ * performance (deliveries and current reach), demand by category, and the
+ * CREEM credit ledger.
+ */
+export async function sellerDashboard(ctx: Ctx, s: Seller) {
+  const [view, myOffers, active, demand] = await Promise.all([
+    sellerView(ctx, s),
+    listOffers(ctx, s),
+    ctx.db.select().from(projects).where(eq(projects.status, "active")),
+    demandSummary(ctx),
+  ]);
+  // Only projects whose tier shows ads count as reach (concierge never does).
+  const reachable = active.filter((p) => ENTITLEMENTS[maxTier(p.slotTier, p.purchasedTier) ?? "scout"].sponsoredSlots > 0);
+  const ids = myOffers.map((o) => o.id);
+  const stats = ids.length
+    ? await ctx.db
+        .select({
+          offerId: offerImpressions.offerId,
+          deliveries: sql<number>`count(*)::int`,
+          last: sql<string | null>`max(${offerImpressions.createdAt})`,
+        })
+        .from(offerImpressions)
+        .where(inArray(offerImpressions.offerId, ids))
+        .groupBy(offerImpressions.offerId)
+    : [];
+  const byOffer = new Map(stats.map((r) => [r.offerId, r]));
+
+  const offersOut = myOffers.map((o) => {
+    const st = byOffer.get(o.id);
+    const deliveries = st?.deliveries ?? 0;
+    return {
+      id: o.id,
+      title: o.title,
+      category: o.category,
+      price_cents: o.priceCents,
+      currency: o.currency,
+      active: o.active,
+      deliveries,
+      credits_spent: deliveries * CREDITS_PER_IMPRESSION,
+      last_delivery_at: st?.last ? new Date(st.last).toISOString() : null,
+      // Ad-eligible active projects this offer matches right now (seen or not).
+      matching_projects_now: reachable.filter((p) => offerMatches(o, p)).length,
+    };
+  });
+
+  const totalDeliveries = offersOut.reduce((n, o) => n + o.deliveries, 0);
+  const categories = new Map<string, { category: string; offers: number; deliveries: number }>();
+  for (const o of offersOut) {
+    const key = o.category ?? "uncategorized";
+    const c = categories.get(key) ?? { category: key, offers: 0, deliveries: 0 };
+    c.offers += 1;
+    c.deliveries += o.deliveries;
+    categories.set(key, c);
+  }
+
+  let ledger: { side: "credit" | "debit"; amount: number; created_at: string; transaction_id: string | null }[] = [];
+  let ledgerSource: "creem" | "local" = "creem";
+  if (s.creditAccountId) {
+    try {
+      ledger = (await ctx.creem.listCreditEntries(s.creditAccountId, 50)).map((e) => ({
+        side: e.side,
+        amount: e.amount,
+        created_at: e.createdAt,
+        transaction_id: e.transactionId,
+      }));
+    } catch {
+      ledgerSource = "local";
+    }
+  }
+  if (ledgerSource === "local" && ids.length) {
+    const rows = await ctx.db
+      .select()
+      .from(offerImpressions)
+      .where(inArray(offerImpressions.offerId, ids))
+      .orderBy(desc(offerImpressions.createdAt))
+      .limit(50);
+    ledger = rows.map((r) => ({
+      side: "debit" as const,
+      amount: CREDITS_PER_IMPRESSION,
+      created_at: r.createdAt.toISOString(),
+      transaction_id: r.creemTransactionId,
+    }));
+  }
+
+  return {
+    seller: view,
+    totals: {
+      deliveries: totalDeliveries,
+      credits_spent: totalDeliveries * CREDITS_PER_IMPRESSION,
+      active_offers: offersOut.filter((o) => o.active).length,
+      reach_now: offersOut.reduce((n, o) => n + (o.active ? o.matching_projects_now : 0), 0),
+    },
+    offers: offersOut,
+    by_category: [...categories.values()],
+    demand,
+    ledger,
+    ledger_source: ledgerSource,
+    note: "A delivery = one offer shown to one shopping project (charged once, 1 credit). Concierge projects never see ads.",
+  };
 }
 
 /** Anonymized demand: how many active projects look for what, and at what budget. */

@@ -134,11 +134,14 @@ describe("subscriptions: plans give slots", () => {
     const key = await human();
     const co = await t.api("POST", "/api/billing/checkout", { key, body: { product: "plan_plus_monthly" } });
     expect(co.status).toBe(201);
+    // First subscription: Plus starts with a 7-day free trial.
+    expect(co.body).toMatchObject({ trial_days: 7, due_today_cents: 0 });
+    expect(t.fake.checkouts.get(co.body.checkout_id)!.trialPeriodDays).toBe(7);
     const events = await t.pay(co.body.checkout_id);
-    expect(events.map((e) => e.eventType)).toEqual(["checkout.completed", "subscription.active", "subscription.paid"]);
+    expect(events.map((e) => e.eventType)).toEqual(["checkout.completed", "subscription.trialing"]);
 
     const me = (await t.api("GET", "/api/me", { key })).body;
-    expect(me.account.plan).toBe("plus");
+    expect(me.account).toMatchObject({ plan: "plus", plan_status: "trialing" });
     expect(me.slots.free).toEqual({ scout: null, hunter: 3, concierge: 0 });
 
     // Scout by default; hunter uses a hunter slot.
@@ -174,6 +177,23 @@ describe("subscriptions: plans give slots", () => {
     expect(byTitle).toEqual({ Socks: "scout", Jacket: "scout", Boots: "scout", Gloves: null });
     const notes = (await t.api("GET", "/api/notifications", { key })).body.notifications;
     expect(notes.filter((n: any) => n.type === "slot_downgraded")).toHaveLength(4);
+
+    // Coming back later: no second trial.
+    const again = await t.api("POST", "/api/billing/checkout", { key, body: { product: "plan_plus_monthly" } });
+    expect(again.body.trial_days).toBeUndefined();
+    expect(t.fake.checkouts.get(again.body.checkout_id)!.trialPeriodDays).toBe(0);
+  });
+
+  it("links humans to CREEM's customer portal", async () => {
+    const key = await human();
+    expect((await t.api("POST", "/api/billing/portal", { key })).body.error.code).toBe("no_customer");
+    await t.pay((await t.api("POST", "/api/billing/checkout", { key, body: { product: "wallet_credits_200" } })).body.checkout_id);
+    const portal = await t.api("POST", "/api/billing/portal", { key });
+    expect(portal.status).toBe(200);
+    expect(portal.body.portal_url).toMatch(/^http:\/\/test\.local\/dev\/portal\/cust_fake_/);
+
+    const agent = (await t.api("POST", "/api/api-keys", { key, body: { actor: "agent", label: "bot" } })).body.api_key;
+    expect((await t.api("POST", "/api/billing/portal", { key: agent })).status).toBe(403);
   });
 });
 
@@ -213,6 +233,18 @@ describe("sellers: sponsored offers paid with credits", () => {
     expect(vip.tier).toBe("concierge");
     expect((await t.api("GET", `/api/projects/${vip.id}/candidates`, { key: vkey })).body.sponsored).toHaveLength(0);
     expect((await t.api("GET", "/api/sellers/me", { key: skey })).body.balance_credits).toBe(99);
+
+    // The ads dashboard.
+    const dash = (await t.api("GET", "/api/sellers/me/dashboard", { key: skey })).body;
+    expect(dash.seller.balance_credits).toBe(99);
+    expect(dash.totals).toMatchObject({ deliveries: 1, credits_spent: 1, active_offers: 1 });
+    expect(dash.offers[0]).toMatchObject({ deliveries: 1, credits_spent: 1 });
+    expect(dash.offers[0].last_delivery_at).toBeTruthy();
+    // Reach: the €150 jacket project only (€100 is over budget, concierge sees no ads).
+    expect(dash.offers[0].matching_projects_now).toBe(1);
+    expect(dash.by_category).toEqual([{ category: "jacket", offers: 1, deliveries: 1 }]);
+    expect(dash.ledger_source).toBe("creem");
+    expect(dash.ledger.map((e: any) => [e.side, e.amount])).toEqual([["debit", 1], ["credit", 100]]);
   });
 });
 

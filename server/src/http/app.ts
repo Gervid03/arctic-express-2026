@@ -8,7 +8,7 @@ import { PLANS, pricingDocument, type Plan, type Tier } from "../domain/entitlem
 import { ApiError, badRequest } from "../domain/errors";
 import { mountMcp } from "../mcp/server";
 import { accountView, authenticate, claimAccount, demoLogin, issueApiKey, registerAgent, requireHuman } from "../services/accounts";
-import { cancelPlan, changePlan, createAccountCheckout, createSellerCheckout, getPayment, setAgentSpendLimit, syncPayment } from "../services/billing";
+import { cancelPlan, changePlan, createAccountCheckout, createPortalLink, createSellerCheckout, getPayment, setAgentSpendLimit, syncPayment } from "../services/billing";
 import type { Caller, Ctx } from "../services/context";
 import {
   assignSlot,
@@ -25,7 +25,7 @@ import {
   setCandidateStatus,
   updateProject,
 } from "../services/projects";
-import { createOffer, createSeller, demandSummary, listOffers, mySeller, sellerView, updateOffer } from "../services/sellers";
+import { createOffer, createSeller, demandSummary, listOffers, mySeller, sellerDashboard, sellerView, updateOffer } from "../services/sellers";
 import { listNotifications, markNotificationRead, recheckProject, startTracking, stopTracking } from "../services/tracking";
 import { purchaseTier, walletView } from "../services/wallet";
 import { devCheckoutPage, llmsTxt, openApiDocument, skillMd } from "./docs";
@@ -101,6 +101,9 @@ export function createHttpApp(ctx: Ctx) {
       if ((c.req.header("accept") ?? "").includes("application/json")) return c.json({ completed: true, events: events.map((e) => e.eventType) });
       return c.redirect(ch.successUrl);
     });
+    app.get("/dev/portal/:customer", (c) =>
+      c.html(`<h1>Billing portal (fake)</h1><p>Customer ${c.req.param("customer").replace(/[^\w-]/g, "")}. In live mode this is CREEM's customer portal: invoices, payment method, cancel.</p>`),
+    );
   }
   app.get("/billing/success", (c) => c.html("<h1>Payment received</h1><p>You can close this tab. Your agent can retry its request now.</p>"));
   app.get("/seller/success", (c) => c.html("<h1>Credits purchased</h1><p>Your sponsored offers are live.</p>"));
@@ -225,12 +228,14 @@ export function createHttpApp(ctx: Ctx) {
     return c.json(await changePlan(ctx, c.get("caller"), plan));
   });
   authed.post("/billing/plan/cancel", async (c) => c.json(await cancelPlan(ctx, c.get("caller"))));
+  authed.post("/billing/portal", async (c) => c.json(await createPortalLink(ctx, c.get("caller"))));
   authed.get("/billing/payments/:id", async (c) => c.json(await getPayment(ctx, c.get("caller"), c.req.param("id"))));
   authed.post("/billing/payments/:id/sync", async (c) => c.json(await syncPayment(ctx, c.get("caller"), c.req.param("id"))));
 
   // Sellers
   authed.post("/sellers", async (c) => c.json(await createSeller(ctx, c.get("caller"), await body(c)), 201));
   authed.get("/sellers/me", async (c) => c.json(await sellerView(ctx, await mySeller(ctx, c.get("caller")))));
+  authed.get("/sellers/me/dashboard", async (c) => c.json(await sellerDashboard(ctx, await mySeller(ctx, c.get("caller")))));
   authed.post("/sellers/me/checkout", async (c) => c.json(await createSellerCheckout(ctx, c.get("caller"), await body(c)), 201));
   authed.get("/sellers/me/offers", async (c) => c.json({ offers: await listOffers(ctx, await mySeller(ctx, c.get("caller"))) }));
   authed.post("/sellers/me/offers", async (c) => c.json(await createOffer(ctx, await mySeller(ctx, c.get("caller")), await body(c)), 201));

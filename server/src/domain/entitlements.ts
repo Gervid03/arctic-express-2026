@@ -72,12 +72,14 @@ export interface PlanInfo {
   slots: Slots;
   priceCents: number;
   productKey: "plan_plus_monthly" | "plan_pro_monthly" | null;
+  /** Free trial on the first subscription only. */
+  trialDays: number;
 }
 
 export const PLAN_INFO: Record<Plan, PlanInfo> = {
-  free: { name: "Free", slots: { scout: 3, hunter: 0, concierge: 0 }, priceCents: 0, productKey: null },
-  plus: { name: "Plus", slots: { scout: null, hunter: 3, concierge: 0 }, priceCents: 499, productKey: "plan_plus_monthly" },
-  pro: { name: "Pro", slots: { scout: null, hunter: 10, concierge: 3 }, priceCents: 1299, productKey: "plan_pro_monthly" },
+  free: { name: "Free", slots: { scout: 3, hunter: 0, concierge: 0 }, priceCents: 0, productKey: null, trialDays: 0 },
+  plus: { name: "Plus", slots: { scout: null, hunter: 3, concierge: 0 }, priceCents: 499, productKey: "plan_plus_monthly", trialDays: 7 },
+  pro: { name: "Pro", slots: { scout: null, hunter: 10, concierge: 3 }, priceCents: 1299, productKey: "plan_pro_monthly", trialDays: 0 },
 };
 
 /** Wallet price (credits) to unlock a tier for one project. 1 credit = €0.10. */
@@ -143,10 +145,11 @@ export function pricingDocument() {
       price_cents_per_month: PLAN_INFO[p].priceCents,
       slots: PLAN_INFO[p].slots,
       product: PLAN_INFO[p].productKey,
+      trial_days: PLAN_INFO[p].trialDays,
     })),
     how_to_pay: {
       humans:
-        "Subscribe to a plan (POST /api/billing/checkout with product plan_plus_monthly or plan_pro_monthly). A plan gives slots: how many projects of each tier can be open at once. A higher slot can host a lower tier. Archiving a project frees its slot.",
+        "Subscribe to a plan (POST /api/billing/checkout with product plan_plus_monthly or plan_pro_monthly). A plan gives slots: how many projects of each tier can be open at once. A higher slot can host a lower tier. Archiving a project frees its slot. Plus starts with a 7-day free trial on the first subscription.",
       agents:
         "Agents use their human's slots. Without a free slot, buy a tier for one project with wallet credits (POST /api/projects/{id}/purchase). A human tops up the wallet once (product wallet_credits_200) and sets a per-project spend limit.",
       effective_tier: "max(slot tier, tier bought with credits)",
