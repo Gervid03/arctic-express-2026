@@ -1,0 +1,28 @@
+# secrets: this repo goes public for judging
+.env
+.env.*
+!.env.example
+sandbox.json
+*.pem
+
+# vendor docs pulled by scripts/fetch-docs.sh
+vendor-docs/
+
+# python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# node
+node_modules/
+.next/
+dist/
+build/
+
+# editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log

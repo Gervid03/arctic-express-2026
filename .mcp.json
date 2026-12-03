@@ -1,0 +1,20 @@
+{
+  "mcpServers": {
+    "keenable": {
+      "type": "http",
+      "url": "https://api.keenable.ai/mcp-public"
+    },
+    "keenable-select": {
+      "type": "http",
+      "url": "https://select.keenable.ai/mcp"
+    },
+    "keenable-docs": {
+      "type": "http",
+      "url": "https://docs.keenable.ai/mcp"
+    },
+    "creem": {
+      "type": "http",
+      "url": "https://mcp.creem.io/mcp"
+    }
+  }
+}
