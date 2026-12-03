@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Arctic Express · shopping research</title>
+<title>Truesale · shopping research</title>
 <style>
   :root{--bg:#F4F5F2;--side:#ECEEEA;--line:#DADDD6;--line2:#C9CDC5;--ink:#15171A;--ink2:#3F443D;--mute:#5F645C;
         --chip:#E4E7E1;--green:#0E7A62;--green-bg:#E2F3EC;--orange:#B4410E;--orange-bg:#FBE9E0;--red:#C21A1A;--blue:#2457C5}
@@ -102,7 +102,7 @@
 </head>
 <body>
 <div id="login" class="login" hidden>
-  <h2 style="margin:0">Arctic Express</h2>
+  <h2 style="margin:0">Truesale</h2>
   <p style="margin:0">Say what you want to buy, as vaguely as you like. A research agent searches real shops, learns
     from your reactions, checks price histories for fake sales, and tracks what you keep. Your own AI agent can use it
     too, over MCP.</p>
@@ -116,7 +116,7 @@
 
 <div class="app" id="app" hidden>
   <aside>
-    <div class="logo"><i>◆</i>Arctic Express</div>
+    <div class="logo"><i>◆</i>Truesale</div>
     <button class="btn" id="newBtn">+ New project</button>
     <div class="label">Projects</div>
     <div class="plist" id="plist"></div>
@@ -323,7 +323,7 @@ async function renderCandidates() {
   if (FILTER === "") cs = cs.filter(c => c.status === "candidate" || c.status === "shortlisted");
   else if (FILTER !== "all") cs = cs.filter(c => c.status === FILTER);
   $("#count").textContent = `${active} in play`;
-  $("#grid").innerHTML = cs.map(card).join("") || `<span class="muted">${FILTER === "" ? "No candidates yet: while the request is broad the agent shows example links in the chat, and saves candidates once it's narrow. React to the examples in the chat." : "Nothing here."}</span>`;
+  $("#grid").innerHTML = cs.map(card).join("") || `<span class="muted">${FILTER === "" ? "No candidates yet: for a vague request the first reply or two maps the options with example links in the chat; concrete candidates to compare against follow by the third reply at the latest. React to the examples in the chat." : "Nothing here."}</span>`;
   renderSponsored(pid);
   $("#grid").querySelectorAll("[data-open]").forEach(el => el.onclick = () => openProduct(+el.dataset.open));
   $("#grid").querySelectorAll("form.react").forEach(f => f.onsubmit = e => { e.preventDefault(); note(+f.dataset.id, f.querySelector("input").value); });

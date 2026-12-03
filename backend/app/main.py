@@ -27,7 +27,7 @@ async def lifespan(app: FastAPI):
     scheduler.stop()
 
 
-app = FastAPI(title="Arctic Express backend", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="Truesale backend", version="0.1.0", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 app.include_router(router)
 app.mount("/mcp", mcp.streamable_http_app())

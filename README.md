@@ -1,6 +1,6 @@
-# <Project name>
+# Truesale
 
-> <Punchline: one line>
+> Shopping research that knows a real deal from a fake one: for people and their AI agents.
 
 NS27 Arctic Express Hackathon · Ground Hack, 3 December 2026 · Main track: Keenable × CREEM · Team: <names>
 

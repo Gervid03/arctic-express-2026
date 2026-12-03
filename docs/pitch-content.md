@@ -1,6 +1,6 @@
 # Pitch deck content (draft)
 
-Content for the deck, not the deck itself. Product name is still open: `<Product>` below.
+Content for the deck, not the deck itself. Product name: **Truesale** (decided 3 Dec, ~17:20).
 
 **Timing.** Written for a 3-minute talk. Check the slot: per `CLAUDE.md`, round 1 is **1:30 pitch + demo** and
 1:30 Q&A, the final is **2:30**. A 1:30 cut is at the end.
@@ -18,7 +18,7 @@ Content for the deck, not the deck itself. Product name is still open: `<Product
 ---
 
 ## 1. Title
-- **`<Product>`: shopping research for people and their AI agents**
+- **Truesale: shopping research for people and their AI agents**
 - One line: *Tell it what you want. It finds it, checks whether the deal is real, and tells you when to buy.*
 - Footer: Keenable × CREEM · team name
 

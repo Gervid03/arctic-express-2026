@@ -57,7 +57,7 @@ export function createHttpApp(ctx: Ctx) {
   // ---------------------------------------------------------------- discovery
   app.get("/", (c) =>
     c.json({
-      name: "Arctic Express",
+      name: "Truesale",
       description: "Shopping research for humans and their agents: candidates, price history, tracking and alerts.",
       for_agents: { skill: "/SKILL.md", llms_txt: "/llms.txt", openapi: "/openapi.json", mcp: "/mcp", register: "POST /api/agents/register", pricing: "/api/pricing" },
     }),

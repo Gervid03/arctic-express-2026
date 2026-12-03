@@ -1,6 +1,6 @@
 /** Agent-facing discovery documents: /llms.txt, /SKILL.md, /openapi.json */
 
-export const llmsTxt = (base: string) => `# Arctic Express
+export const llmsTxt = (base: string) => `# Truesale
 
 > Shopping research API for humans and AI agents. Describe what you want to buy; get ranked candidates
 > with sourced prices, price history (Time Machine), tracking and price-drop alerts. Payments via CREEM.
@@ -19,7 +19,7 @@ name: arctic-express
 description: Research products to buy, compare candidates with sourced prices, check price history and track price drops. Use when a user wants to buy something and needs options, comparisons or the right moment to buy.
 ---
 
-# Arctic Express for agents
+# Truesale for agents
 
 Base URL: ${base}
 Auth: \`Authorization: Bearer <api_key>\` (REST and MCP). MCP endpoint: ${base}/mcp
@@ -89,7 +89,7 @@ export function openApiDocument(base: string) {
   });
   return {
     openapi: "3.1.0",
-    info: { title: "Arctic Express API", version: "0.1.0", description: "Shopping research for humans and agents. See /SKILL.md." },
+    info: { title: "Truesale API", version: "0.1.0", description: "Shopping research for humans and agents. See /SKILL.md." },
     servers: [{ url: base }],
     components: { securitySchemes: { bearer: { type: "http", scheme: "bearer" } } },
     paths: {

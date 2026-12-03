@@ -14,7 +14,7 @@ from . import ads, billing, services
 from .agent import TurnBusy, run_turn
 
 mcp = FastMCP(
-    "Arctic Express shopping research",
+    "Truesale shopping research",
     instructions=(
         "A shopping research service. Your human says what they want, as vaguely as they like; this service keeps a "
         "project per purchase, shows a deliberately varied set of real products from real shops, narrows it from their "

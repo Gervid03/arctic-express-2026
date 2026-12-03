@@ -52,8 +52,12 @@ def build_context(project_id: int, trigger: str, new_message: str | None, event:
     msgs = services.messages(project_id, limit=20)
     if new_message and msgs and msgs[-1]["role"] == "user":
         msgs = msgs[:-1]  # the new message is shown separately below
+    replies = (one("SELECT COUNT(*) AS n FROM messages WHERE project_id=? AND role='agent' AND channel!='system'",
+                   project_id) or {"n": 0})["n"]
     parts = [
         f"# Project #{project_id}: {p['title']} (status {p['status']})",
+        f"This turn is your reply number {replies + 1} in this project"
+        + (" — saved candidates are due now (comparison bases if it is still vague)." if replies >= 2 and not cands else "."),
         f"## Brief\n{p['brief'] or '(none yet)'}",
         "## Constraints (hard limits the person stated)\n" + ("\n".join(
             f"- [{c['id']}] {c['kind']}: {json.dumps(c['value'], ensure_ascii=False)}" for c in p["constraints"]) or "(none)"),
