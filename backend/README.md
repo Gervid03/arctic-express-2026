@@ -44,3 +44,8 @@ correction must not swing to its mirror image; compare two candidates instead of
 reply is a test; the axes are a map, not a route.
 
 Credits: FastAPI, Uvicorn, the Anthropic Python SDK, the MCP Python SDK, APScheduler, httpx, python-dotenv.
+
+## Deploy (Verda)
+`bash scripts/deploy_verda.sh <ip>` copies `backend/` and its `.env` (with `PUBLIC_URL=http://<ip>`) to a Verda CPU
+instance and runs it as the `arctic` systemd service on port 80. Live: a CPU.4V.16G in FIN-01 (Helsinki).
+Create a user there with `ssh root@<ip> 'cd /opt/arctic && /root/.local/bin/uv run python scripts/seed.py <name>'`.
