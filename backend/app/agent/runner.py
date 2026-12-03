@@ -400,14 +400,16 @@ class Turn:
             return safe("add_note", {"product_id": product_id}, run)
 
         @beta_tool
-        def update_brief(text: str) -> str:
+        def update_brief(text: str, category: str | None = None) -> str:
             """Replace the project's one-paragraph summary of what the person seems to want.
 
             Args:
                 text: The new brief.
+                category: The product category as one lowercase singular noun ("jacket", "socks", "ram", "laptop"), once known.
             """
             def run():
-                ex("UPDATE projects SET brief=?, updated_at=? WHERE id=?", text, now(), t.project_id)
+                ex("UPDATE projects SET brief=?, category=COALESCE(?, category), updated_at=? WHERE id=?",
+                   text, category.strip().lower() if category else None, now(), t.project_id)
                 return {"ok": True}
             return safe("update_brief", {}, run)
 

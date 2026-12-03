@@ -32,6 +32,8 @@ def init() -> None:
         cols = {r[1] for r in c.execute("PRAGMA table_info(messages)")}
         if "meta_json" not in cols:  # databases created before questions were stored per message
             c.execute("ALTER TABLE messages ADD COLUMN meta_json TEXT NOT NULL DEFAULT '{}'")
+        if "category" not in {r[1] for r in c.execute("PRAGMA table_info(projects)")}:
+            c.execute("ALTER TABLE projects ADD COLUMN category TEXT")
 
 
 @contextmanager

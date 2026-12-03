@@ -26,6 +26,7 @@ import {
   updateProject,
 } from "../services/projects";
 import { linkStats, resolveShortLink } from "../services/links";
+import { sponsoredForExternal } from "../services/ads-bridge";
 import { createOffer, createSeller, demandSummary, listOffers, mySeller, sellerDashboard, sellerView, updateOffer } from "../services/sellers";
 import { listNotifications, markNotificationRead, recheckProject, startTracking, stopTracking } from "../services/tracking";
 import { purchaseTier, walletView } from "../services/wallet";
@@ -73,6 +74,13 @@ export function createHttpApp(ctx: Ctx) {
   app.post("/api/claim", async (c) => c.json(await claimAccount(ctx, await body(c))));
 
   // ---------------------------------------------------------------- webhooks
+  // Service-to-service: sponsored offers for a project of the Python research backend (backend/).
+  app.post("/internal/ads/match", async (c) => {
+    const key = process.env.ADS_INTERNAL_KEY;
+    if (!key || c.req.header("x-internal-key") !== key) return c.json({ error: { code: "forbidden", message: "internal key required" } }, 403);
+    return c.json({ sponsored: await sponsoredForExternal(ctx, await body(c)) });
+  });
+
   app.post("/api/webhooks/creem", async (c) => {
     const raw = await c.req.text();
     const secret = ctx.config.creem.webhookSecret;

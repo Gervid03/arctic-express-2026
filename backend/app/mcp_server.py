@@ -10,7 +10,7 @@ from typing import Any
 from mcp.server.fastmcp import Context, FastMCP
 from starlette.concurrency import run_in_threadpool
 
-from . import billing, services
+from . import ads, billing, services
 from .agent import TurnBusy, run_turn
 
 mcp = FastMCP(
@@ -91,9 +91,12 @@ async def add_note(project_id: int, product_id: int, text: str, ctx: Context) ->
 
 @mcp.tool()
 async def get_candidates(project_id: int, ctx: Context) -> str:
-    """The project's candidates: product, attributes, best offer (price, shop, URL, trend, fake-sale flag), status."""
+    """The project's candidates: product, attributes, best offer (price, shop, URL, trend, fake-sale flag), status.
+    `sponsored` holds paid placements, always labeled, matched on category and hard limits only, never ranked with
+    the candidates: tell your human which is which."""
     _project(ctx, project_id)
-    return _out(await run_in_threadpool(services.candidates, project_id))
+    cands = await run_in_threadpool(services.candidates, project_id)
+    return _out({"candidates": cands, "sponsored": await run_in_threadpool(ads.sponsored, project_id)})
 
 
 @mcp.tool()

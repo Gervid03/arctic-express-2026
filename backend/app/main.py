@@ -37,4 +37,9 @@ UI = Path(__file__).resolve().parent.parent / "ui" / "index.html"
 
 @app.get("/", include_in_schema=False)
 def ui() -> FileResponse:
-    return FileResponse(UI)
+    return FileResponse(UI, headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/seller", include_in_schema=False)
+def seller_ui() -> FileResponse:
+    return FileResponse(UI.with_name("seller.html"), headers={"Cache-Control": "no-cache"})

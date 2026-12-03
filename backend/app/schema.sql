@@ -4,7 +4,7 @@ CREATE TABLE IF NOT EXISTS users (
 );
 CREATE TABLE IF NOT EXISTS projects (
   id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), title TEXT NOT NULL,
-  status TEXT NOT NULL DEFAULT 'active', brief TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'active', brief TEXT NOT NULL DEFAULT '', category TEXT,
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS messages (

@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arctic Express · for sellers</title>
+<style>
+  :root{--bg:#F4F5F2;--line:#DADDD6;--line2:#C9CDC5;--ink:#15171A;--ink2:#3F443D;--mute:#5F645C;--chip:#E4E7E1;
+        --green:#0E7A62;--green-bg:#E2F3EC;--orange:#B4410E;--orange-bg:#FBE9E0;--red:#C21A1A;--gold:#F3D46B}
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+  button,input,select{font:inherit;color:inherit}
+  button{cursor:pointer}
+  a{color:var(--green)}
+  .wrap{max-width:1080px;margin:0 auto;padding:22px clamp(14px,3vw,36px);display:flex;flex-direction:column;gap:16px}
+  header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+  .logo{font-weight:700;font-size:18px;display:flex;gap:8px;align-items:center}
+  .logo i{width:28px;height:28px;border-radius:7px;background:var(--ink);color:var(--gold);display:grid;place-items:center;font-style:normal}
+  .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px}
+  .label{font-size:11px;font-weight:700;color:var(--mute);letter-spacing:.07em;text-transform:uppercase}
+  .muted{color:var(--mute);font-size:13px}
+  .btn{border:1px solid var(--ink);background:var(--ink);color:#fff;border-radius:8px;padding:8px 13px;font-weight:600;font-size:14px}
+  .btn.ghost{background:#fff;color:var(--ink)}
+  .btn.gold{background:var(--gold);border-color:#D9B44A;color:#3A2E00}
+  .btn.small{padding:4px 9px;font-size:13px}
+  .btn:disabled{opacity:.45}
+  input,select{border:1px solid var(--line2);border-radius:8px;padding:8px 10px;background:#fff;min-width:0}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+  .kpi b{display:block;font-size:26px}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th{text-align:left;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);padding:6px 8px;border-bottom:1px solid var(--line)}
+  td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+  .pill{font-size:10.5px;font-weight:700;border-radius:999px;padding:2px 7px;text-transform:uppercase;letter-spacing:.04em;background:var(--chip);color:var(--ink2)}
+  .pill.ok{background:var(--green-bg);color:var(--green)}
+  .pill.bad{background:var(--orange-bg);color:var(--orange)}
+  .banner{background:var(--orange-bg);border:1px solid #E9B79E;color:#7A2E0A;border-radius:12px;padding:10px 14px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media (max-width:860px){.grid2{grid-template-columns:1fr}}
+  .form{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .form label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600}
+  .form .full{grid-column:1/-1}
+  .attr{display:grid;grid-template-columns:1fr 1fr auto;gap:6px;margin-top:4px}
+  .bar{display:grid;grid-template-columns:110px 1fr 120px;gap:8px;align-items:center;font-size:13px;margin:5px 0}
+  .bar i{display:block;height:12px;border-radius:6px;background:var(--gold)}
+  .led{display:flex;justify-content:space-between;font-size:13px;padding:4px 0;border-bottom:1px solid var(--line)}
+  .err{color:var(--red);font-size:14px}
+  .rules li{margin:3px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo"><i>◆</i>Arctic Express · for sellers</div>
+    <div class="row"><a href="/" class="muted">← shopper app</a><a href="#" id="out" class="muted" hidden>sign out</a></div>
+  </header>
+
+  <div class="card">
+    <div class="label">How sponsored offers work</div>
+    <ul class="rules" style="margin:8px 0 0;padding-left:18px">
+      <li><b>€10 buys 100 deliveries.</b> One credit = your offer shown to one shopping project. Showing it to the same project again is free.</li>
+      <li>Your offer is shown only when it fits the shopper's project: its category and the shopper's hard limits (budget, size, shipping country…).</li>
+      <li>You describe <b>product facts</b>, never which shoppers to target. More facts = more reach.</li>
+      <li>Always labeled "Sponsored", in its own row, never mixed into the agent's ranking.</li>
+    </ul>
+  </div>
+
+  <div id="noServer" class="banner" hidden>The ads server isn't configured for this backend (<code>ADS_SERVER_URL</code>).</div>
+
+  <section id="login" class="card" hidden>
+    <h2 style="margin-top:0">Sign in</h2>
+    <div class="row"><input id="email" type="email" placeholder="you@shop.example" style="flex:1"><button class="btn" id="go">Continue</button></div>
+    <p class="muted">Demo sign-in: email only.</p><div class="err" id="loginErr"></div>
+  </section>
+
+  <section id="signup" class="card" hidden>
+    <h2 style="margin-top:0">Open a seller profile</h2>
+    <div class="row"><input id="sname" placeholder="Shop name" style="flex:1"><input id="sweb" placeholder="https://your-shop.example" style="flex:1"><button class="btn" id="mk">Create</button></div>
+    <div class="err" id="signupErr"></div>
+  </section>
+
+  <section id="dash" hidden>
+    <div id="outBanner" class="banner" hidden>Your offers are paused: buy credits to go live again.</div>
+    <div class="row" style="justify-content:space-between;margin:4px 0 10px">
+      <h2 style="margin:0" id="sellerName"></h2>
+      <div class="row">
+        <button class="btn gold" id="buy">Buy 100 deliveries (€10)</button>
+        <button class="btn ghost" id="synced" hidden>I've paid: refresh</button>
+        <button class="btn ghost small" id="portal">Manage billing</button>
+      </div>
+    </div>
+    <div class="kpis">
+      <div class="card kpi"><span class="label">Balance</span><b id="kBal">–</b><span class="muted" id="kBalEur"></span></div>
+      <div class="card kpi"><span class="label">Deliveries</span><b id="kDel">–</b><span class="muted">offers shown to projects</span></div>
+      <div class="card kpi"><span class="label">Credits spent</span><b id="kSpent">–</b></div>
+      <div class="card kpi"><span class="label">Reach now</span><b id="kReach">–</b><span class="muted">active projects your offers fit</span></div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <div class="label">Your offers</div>
+      <div style="overflow-x:auto"><table style="min-width:640px"><thead><tr><th>Offer</th><th>Category</th><th>Price</th><th>Deliveries</th><th>Fits now</th><th>Price check</th><th>Live</th></tr></thead><tbody id="offers"></tbody></table></div>
+    </div>
+
+    <div class="grid2" style="margin-top:16px">
+      <div class="card">
+        <div class="label">Add an offer</div>
+        <div class="form" style="margin-top:8px">
+          <label class="full">Title<input id="oTitle" placeholder="Merino Christmas Socks, 3-pack"></label>
+          <label class="full">Product page URL<input id="oUrl" placeholder="https://your-shop.example/product"></label>
+          <label>Price (€)<input id="oPrice" type="number" step="0.01" min="0" placeholder="29.00"></label>
+          <label>Category<input id="oCat" list="cats" placeholder="socks"></label>
+          <label>Keywords (comma separated)<input id="oKw" placeholder="christmas, wool"></label>
+          <label>Discount note<input id="oDisc" placeholder="-15%"></label>
+          <div class="full"><span class="label">Product facts</span> <span class="muted">facts about the product, not about who should see it</span>
+            <div id="attrs"></div><button class="btn ghost small" id="addAttr" style="margin-top:6px">+ fact</button></div>
+          <div class="full row"><button class="btn" id="oSave">Add offer</button><span class="err" id="oErr"></span></div>
+        </div>
+        <datalist id="cats"><option>jacket</option><option>boots</option><option>socks</option><option>ram</option><option>laptop</option><option>keyboard</option></datalist>
+      </div>
+      <div class="card">
+        <div class="label">What shoppers are looking for</div>
+        <p class="muted" style="margin:4px 0 8px">Active shopping projects by category (anonymized counts) and their average budget.</p>
+        <div id="demand"></div>
+        <div class="label" style="margin-top:16px">Credit ledger <span class="muted" id="ledSrc"></span></div>
+        <div id="ledger"></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const eur = c => c == null ? "—" : "€" + (c / 100).toFixed(2);
+let ADS = "", KEY = localStorage.getItem("ae_seller_key") || "", PAYMENT = localStorage.getItem("ae_seller_payment") || "";
+
+async function ads(path, opts = {}) {
+  const r = await fetch(ADS + path, {...opts, headers: {"Content-Type": "application/json", ...(KEY ? {"Authorization": "Bearer " + KEY} : {}), ...(opts.headers || {})}});
+  const t = await r.text(); let d; try { d = JSON.parse(t) } catch { d = t }
+  if (!r.ok) { const e = new Error((d && d.error && d.error.message) || r.status + ""); e.code = d && d.error && d.error.code; throw e; }
+  return d;
+}
+function show(id) { ["login", "signup", "dash"].forEach(x => $("#" + x).hidden = x !== id); $("#out").hidden = id === "login"; }
+
+async function boot() {
+  const h = await fetch("/health").then(r => r.json()).catch(() => ({}));
+  ADS = (h.ads_server || "").replace(/\/$/, "");
+  if (!ADS) { $("#noServer").hidden = false; return; }
+  if (!KEY) return show("login");
+  try { await ads("/api/sellers/me"); await dashboard(); show("dash"); }
+  catch (e) { if (e.code === "not_a_seller") show("signup"); else { localStorage.removeItem("ae_seller_key"); KEY = ""; show("login"); } }
+}
+$("#go").onclick = async () => {
+  try { const r = await ads("/api/auth/login", {method: "POST", body: JSON.stringify({email: $("#email").value.trim()})});
+        KEY = r.api_key; localStorage.setItem("ae_seller_key", KEY); boot(); }
+  catch (e) { $("#loginErr").textContent = e.message; }
+};
+$("#out").onclick = e => { e.preventDefault(); localStorage.removeItem("ae_seller_key"); location.reload(); };
+$("#mk").onclick = async () => {
+  try { await ads("/api/sellers", {method: "POST", body: JSON.stringify({name: $("#sname").value.trim(), website: $("#sweb").value.trim() || undefined})}); boot(); }
+  catch (e) { $("#signupErr").textContent = e.message; }
+};
+
+async function dashboard() {
+  const d = await ads("/api/sellers/me/dashboard");
+  $("#sellerName").textContent = d.seller.name;
+  $("#outBanner").hidden = d.seller.status !== "out_of_credits";
+  $("#kBal").textContent = d.seller.balance_credits + " credits";
+  $("#kBalEur").textContent = `≈ €${(d.seller.balance_credits * 0.10).toFixed(2)} of deliveries` + (d.seller.balance_credits ? "" : " · buy credits to go live");
+  $("#kDel").textContent = d.totals.deliveries; $("#kSpent").textContent = d.totals.credits_spent; $("#kReach").textContent = d.totals.reach_now;
+  const full = (await ads("/api/sellers/me/offers")).offers || [];
+  const ver = Object.fromEntries(full.map(o => [o.id, o.verificationStatus]));
+  $("#offers").innerHTML = d.offers.map(o => `<tr>
+    <td><b>${esc(o.title)}</b>${o.matching_projects_now === 0 && o.active ? `<div class="muted">add facts or lower the price to reach more shoppers</div>` : ""}</td>
+    <td>${esc(o.category || "")}</td><td>${eur(o.price_cents)}</td><td>${o.deliveries}${o.last_delivery_at ? `<div class="muted">${new Date(o.last_delivery_at).toLocaleString()}</div>` : ""}</td>
+    <td>${o.matching_projects_now} shoppers</td>
+    <td><span class="pill ${ver[o.id] === "verified" ? "ok" : (ver[o.id] === "rejected" || ver[o.id] === "stale") ? "bad" : ""}">${esc(ver[o.id] || "unverified")}</span></td>
+    <td><input type="checkbox" data-id="${o.id}" ${o.active ? "checked" : ""} aria-label="live"></td></tr>`).join("") || `<tr><td colspan="7" class="muted">No offers yet: add one below.</td></tr>`;
+  $("#offers").querySelectorAll("input[type=checkbox]").forEach(c => c.onchange = async () => {
+    await ads(`/api/sellers/me/offers/${c.dataset.id}`, {method: "PATCH", body: JSON.stringify({active: c.checked})}); dashboard(); });
+  const max = Math.max(1, ...d.demand.map(x => x.projects));
+  $("#demand").innerHTML = d.demand.map(x => `<div class="bar"><span>${esc(x.category || "other")}</span><i style="width:${Math.max(4, 100 * x.projects / max)}%"></i>
+    <span class="muted">${x.projects} project${x.projects > 1 ? "s" : ""}${x.avg_budget_cents ? ` · ~${eur(x.avg_budget_cents)}` : ""}</span></div>`).join("") || `<span class="muted">No active projects yet.</span>`;
+  $("#ledSrc").textContent = d.ledger_source === "creem" ? "(from CREEM)" : "(local copy)";
+  $("#ledger").innerHTML = d.ledger.slice(0, 12).map(l => `<div class="led"><span style="color:${l.side === "credit" ? "var(--green)" : "var(--red)"}">${l.side === "credit" ? "+" : "−"}${l.amount}</span>
+    <span class="muted">${new Date(l.created_at).toLocaleString()}</span></div>`).join("") || `<span class="muted">Nothing yet.</span>`;
+}
+
+$("#buy").onclick = async () => {
+  const r = await ads("/api/sellers/me/checkout", {method: "POST", body: "{}"});
+  PAYMENT = r.payment_id; localStorage.setItem("ae_seller_payment", PAYMENT);
+  window.open(r.checkout_url, "_blank"); $("#synced").hidden = false;
+};
+$("#synced").onclick = async () => {
+  if (PAYMENT) await ads(`/api/billing/payments/${PAYMENT}/sync`, {method: "POST", body: "{}"}).catch(() => {});
+  $("#synced").hidden = true; dashboard();
+};
+$("#portal").onclick = async () => { try { const r = await ads("/api/billing/portal", {method: "POST", body: "{}"}); window.open(r.portal_url, "_blank"); } catch (e) { alert(e.message); } };
+
+function attrRow(k = "", v = "") {
+  $("#attrs").insertAdjacentHTML("beforeend", `<div class="attr"><input placeholder="fact (material)" value="${esc(k)}"><input placeholder="value (merino wool)" value="${esc(v)}"><button class="btn ghost small">×</button></div>`);
+  const row = $("#attrs").lastElementChild; row.querySelector("button").onclick = () => row.remove();
+}
+attrRow("material"); attrRow("ships_to", "FI, SE");
+$("#addAttr").onclick = e => { e.preventDefault(); attrRow(); };
+$("#oSave").onclick = async () => {
+  $("#oErr").textContent = "";
+  const attributes = {};
+  $("#attrs").querySelectorAll(".attr").forEach(r => { const [k, v] = [...r.querySelectorAll("input")].map(i => i.value.trim());
+    if (k && v) attributes[k] = v.includes(",") ? v.split(",").map(x => x.trim()).filter(Boolean) : (v === "true" ? true : v === "false" ? false : v); });
+  try {
+    await ads("/api/sellers/me/offers", {method: "POST", body: JSON.stringify({
+      title: $("#oTitle").value.trim(), url: $("#oUrl").value.trim(), price_cents: Math.round(parseFloat($("#oPrice").value) * 100),
+      category: $("#oCat").value.trim().toLowerCase() || undefined, keywords: $("#oKw").value.split(",").map(x => x.trim()).filter(Boolean),
+      discount_note: $("#oDisc").value.trim() || undefined, attributes})});
+    ["oTitle", "oUrl", "oPrice", "oKw", "oDisc"].forEach(i => $("#" + i).value = ""); dashboard();
+  } catch (e) { $("#oErr").textContent = e.message; }
+};
+setInterval(() => { if (!$("#dash").hidden) dashboard().catch(() => {}); }, 15000);
+// reload on a new server build, like the shopper app
+(() => { let b = null; setInterval(async () => { const h = await fetch("/health").then(r => r.json()).catch(() => null);
+  if (h && b && h.build !== b && !$("#oTitle").value) location.reload(); b = b || (h && h.build); }, 10000); })();
+boot();
+</script>
+</body>
+</html>

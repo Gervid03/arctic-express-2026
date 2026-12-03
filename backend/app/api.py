@@ -6,10 +6,16 @@ from typing import Any
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from pydantic import BaseModel
 
-from . import billing, config, services, tracking
+from . import ads, billing, config, services, tracking
 from .agent import TurnBusy, run_turn
 
 router = APIRouter()
+
+import time as _time  # noqa: E402
+from pathlib import Path as _Path  # noqa: E402
+
+# Changes whenever the server restarts or the UI file changes: open pages reload themselves on a new build.
+BUILD = f"{int(_time.time())}-{int((_Path(__file__).resolve().parent.parent / 'ui' / 'index.html').stat().st_mtime)}"
 
 
 def current_user(authorization: str | None = Header(default=None), key: str | None = Query(default=None)) -> dict:
@@ -58,7 +64,8 @@ class NewUser(BaseModel):
 
 @router.get("/health")
 def health() -> dict:
-    return {"ok": True, "monitors_in_use": services.monitors_in_use(), "model": config.MODEL,
+    return {"ok": True, "build": BUILD, "monitors_in_use": services.monitors_in_use(), "model": config.MODEL,
+            "ads_server": config.ADS_PUBLIC_URL or None,
             "keenable": "fake" if config.KEENABLE_FAKE else ("key" if config.KEENABLE_API_KEY else "keyless")}
 
 
@@ -94,6 +101,13 @@ def get_project(project_id: int, user: dict = Depends(current_user)) -> dict:
 def get_candidates(project_id: int, status: str | None = None, user: dict = Depends(current_user)) -> list[dict]:
     _own(user, project_id)
     return services.candidates(project_id, status)
+
+
+@router.get("/projects/{project_id}/sponsored")
+def get_sponsored(project_id: int, user: dict = Depends(current_user)) -> dict:
+    _own(user, project_id)
+    return {"sponsored": ads.sponsored(project_id),
+            "note": "Paid placements, matched on category and your hard limits only. Never part of the agent's ranking."}
 
 
 @router.get("/products/{product_id}")

@@ -26,5 +26,10 @@ PUBLIC_URL = os.getenv("PUBLIC_URL", "")  # where Keenable's webhooks reach us
 ADMIN_KEY = os.getenv("ADMIN_KEY", "")
 SCHEDULER = os.getenv("SCHEDULER", "1") == "1"
 
+# server/ (sellers, credits, CREEM): sponsored offers come from there
+ADS_SERVER_URL = os.getenv("ADS_SERVER_URL", "")
+ADS_PUBLIC_URL = os.getenv("ADS_PUBLIC_URL", ADS_SERVER_URL)  # what browsers use for the seller page
+ADS_INTERNAL_KEY = os.getenv("ADS_INTERNAL_KEY", "")
+
 MAX_WATCHED_PER_PROJECT = 5
 TURN_TIMEOUT_S = 180
