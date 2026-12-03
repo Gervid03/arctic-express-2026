@@ -5,6 +5,49 @@ buyer and a price that make sense, something a room of judges hasn't seen seven 
 runs in 90 seconds. Round 1 is 8 teams a room and only the top 2 go on, so the demo needs one moment people
 remember.
 
+## Lead candidate: the wishlist agent (proposed 3.12, ~09:40)
+You tell it what you want, in plain words and without a deadline: "warm winter boots, size 44, waterproof,
+under €150." It finds the shops that sell that, starts watching the right product pages, and sends you an offer
+when a real deal shows up. If you OK it, the purchase goes ahead.
+
+**Keenable carries the agent**
+1. **Discovery:** Search, or one SELECT query, turns the wish into a table of candidate products across shops
+   (product, shop, price, sizes, URL, source). Skip shops whose pages come back with a fetch `error` (some block
+   crawlers).
+2. **Tracking:** one **page monitor** per chosen product page: `type: "page"`, `page.watch_for: "price drops,
+   discount codes, size 44 back in stock"`, an `output_schema` that reads `price_eur`, `prior_price_eur` and
+   `sizes_in_stock`, a schedule of 1 h (runs must be at least 10 min apart), and our webhook. **EU shops must show
+   the lowest price of the 30 days before any announced reduction**, so `prior_price_eur` tells a real deal from a
+   fake "was €199" banner. Add one **topic monitor** ("winter boots sale Finland") for offers on shops we don't
+   track yet.
+3. **Alerts:** the signed `monitor.page.changed` webhook → the backend checks the change against the wish (target
+   price, size, prior price) → the offer goes to the user.
+
+**CREEM has to carry the money, or it's a paywall bolted on.** The boots are bought at the shop, not through
+CREEM, so a plain subscription loses the integration criterion, and the business question will be "Keepa and
+Honey are free, why pay?" The fix:
+- **Pay per verified saving.** Tracking is free. When you OK a deal you pay a share of the saving (say 10%, capped
+  at €5), debited from **CREEM customer credits** topped up through a CREEM checkout. The saving is measured
+  against the 30-day prior price, not the shop's banner. Pitch line: *we're paid by you, not by the shops, so the
+  agent has no reason to push the shop that pays it most.*
+- **The OK is the CREEM flow:** approve → the credits debit (or a checkout when the balance is short, test card
+  `4111…`) → the webhook confirms → the agent hands over the shop's cart link.
+- **Stretch:** for things sold through CREEM (software, courses, templates), the OK completes the purchase inside
+  CREEM and the license key comes back to the agent, which is what CREEM's agentic marketplace is for. Ask at the
+  10:30 CREEM workshop whether a buyer agent can query marketplace listings from a sandbox.
+
+**Costs:** Monitors are free for now (up to 100 active per org); search and fetch cost $4 per 1,000 after the
+free 100,000 a month. A wish costs cents to track.
+
+**Demo (90 s):** "I need winter boots for Lapland by Friday" → the agent finds the shops live → shows the monitors
+it set up this morning → a price drop → the offer arrives → OK → CREEM debit or checkout → cart link. Prices won't
+drop on cue, so the live drop happens on **our own test product page**: change its price, run the monitor now
+(`POST /v1/monitors/{id}/trigger`), and the run is done seconds later. Say on stage that it's our test page.
+
+**Risks:** a new topic monitor is empty for minutes to hours, so create the demo monitors before lunch.
+Auto-checkout at third-party shops (forms, stored cards) is the riskiest part to build and the demo doesn't need
+it: the OK hands over the cart link.
+
 ## CREEM's three ideas (inspiration, not expectations)
 1. **Pricing Lab.** Take a product idea or URL, find the closest competitors with Keenable Search, turn their
    pricing pages into one sourced table with Keenable SELECT, show how those prices changed with Time Machine,
@@ -56,6 +99,8 @@ The cleanest demo (a repo goes in, a PR with a passing paid flow comes out) and 
 is a docs reader here, which a judge may score as less central.
 
 ## Claude's pick
+> Superseded (3.12, ~09:40): the wishlist agent at the top is the lead. The pick below was made before it.
+
 **A**, with C's pricing logic as the price list. It makes both tools load-bearing (the data *is* Keenable, the
 money *is* CREEM credits), the buyer and the price are concrete, and the out-of-credits → pay → continue moment
 lands in 90 seconds. Go for **B** instead if Keenable switches Time Machine on for us before ~10:30 and the team
