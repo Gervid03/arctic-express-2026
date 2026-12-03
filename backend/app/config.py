@@ -32,4 +32,10 @@ ADS_PUBLIC_URL = os.getenv("ADS_PUBLIC_URL", ADS_SERVER_URL)  # what browsers us
 ADS_INTERNAL_KEY = os.getenv("ADS_INTERNAL_KEY", "")
 
 MAX_WATCHED_PER_PROJECT = 5
+
+# A public demo: anyone can sign up from the page, so model spend is capped.
+OPEN_SIGNUP = os.getenv("OPEN_SIGNUP", "1") == "1"
+SIGNUPS_PER_IP_PER_HOUR = int(os.getenv("SIGNUPS_PER_IP_PER_HOUR", "10"))
+MAX_TURNS_PER_USER_PER_DAY = int(os.getenv("MAX_TURNS_PER_USER_PER_DAY", "40"))
+MAX_TURNS_PER_DAY = int(os.getenv("MAX_TURNS_PER_DAY", "800"))
 TURN_TIMEOUT_S = 180

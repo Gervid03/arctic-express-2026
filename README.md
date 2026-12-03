@@ -33,9 +33,13 @@ Two servers, one demo:
   [`docs/seller-ui.md`](docs/seller-ui.md).
 
 ## Run it
-**Live demo:** http://135.181.63.194 (ask Gergely for a key) · seller page http://135.181.63.194/seller
+**Live prototype, no setup: http://135.181.63.194** → press **Start** (no key, no sign-up form).
+Seller side: http://135.181.63.194/seller (any email; `seller@demo.test` is the demo seller with credits and offers).
+Your own agent: the shopper app shows your MCP link (streamable HTTP) in the sidebar; add it to Claude or any MCP client.
+It runs on a Verda CPU instance in Helsinki. Payments use CREEM's test mode. To keep a public link from draining our
+API credits there are demo limits: 40 messages per person per day.
 
-**On your laptop**, from a fresh clone. Needs [uv](https://docs.astral.sh/uv/) and Node.js 22+:
+**On your laptop**, from a fresh clone (the keys are not in the repo: ask the team). Needs [uv](https://docs.astral.sh/uv/) and Node.js 22+:
 ```bash
 cp .env.example backend/.env   # fill in ANTHROPIC_API_KEY and KEENABLE_API_KEY (ask in the team chat)
 uv run demo.py                 # installs, starts both servers, seeds a demo seller, prints your link
@@ -44,7 +48,7 @@ It prints a shopper link with your key, the seller page (sign in as `seller@demo
 Payments run in CREEM's fake mode unless `CREEM_API_KEY` is set: "Pay (test)" behaves like a real payment.
 
 **Demo script:**
-1. Shopper app → "christmas socks, wool, under 40 euros, ships to Finland". The agent maps the options with example
+1. http://135.181.63.194 → Start → "christmas socks, wool, under 40 euros, ships to Finland". The agent maps the options with example
    links first, and saves real candidates once the search is narrow.
 2. React with 👍/👎 or a note in your own words; send a message. It reads reactions as evidence, not rules.
 3. A product card → offers across shops, the Time Machine price chart and the verdict (real drop or fake sale).

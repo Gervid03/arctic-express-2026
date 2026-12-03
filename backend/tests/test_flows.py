@@ -116,3 +116,25 @@ def test_signature():
     assert tracking.verify_signature({"webhook-id": "m1", "webhook-timestamp": ts, "webhook-signature": f"v1,{sig}"}, body)
     assert not tracking.verify_signature({"webhook-id": "m1", "webhook-timestamp": ts, "webhook-signature": "v1,AAAA"}, body)
     config.KEENABLE_WEBHOOK_SECRET = ""
+
+
+def test_signup_and_caps(api):
+    from app import config
+    r = TestClient(app).post("/signup", json={"name": "Judge"})
+    assert r.status_code == 200
+    k = r.json()["api_key"]
+    c = TestClient(app)
+    c.headers["Authorization"] = f"Bearer {k}"
+    assert c.get("/me").json()["messages_left_today"] == config.MAX_TURNS_PER_USER_PER_DAY
+    old = config.MAX_TURNS_PER_USER_PER_DAY
+    config.MAX_TURNS_PER_USER_PER_DAY = 0
+    try:
+        assert c.post("/projects", json={"message": "a jacket"}).status_code == 429
+    finally:
+        config.MAX_TURNS_PER_USER_PER_DAY = old
+    old_ip = config.SIGNUPS_PER_IP_PER_HOUR
+    config.SIGNUPS_PER_IP_PER_HOUR = 1
+    try:
+        assert TestClient(app).post("/signup", json={}).status_code == 429
+    finally:
+        config.SIGNUPS_PER_IP_PER_HOUR = old_ip

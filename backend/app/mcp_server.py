@@ -65,6 +65,10 @@ async def create_project(request: str, ctx: Context) -> str:
     ch = billing.charge(u, "create_project")
     if not ch.ok:
         return _out({"error": "payment_required", "checkout_url": ch.checkout_url, "reason": ch.reason})
+    from .api import turn_budget
+    why = turn_budget(u["id"])
+    if why:
+        return _out({"error": "limit", "message": why})
     pid = await run_in_threadpool(services.create_project, u["id"], request[:60])
     resp = await run_in_threadpool(run_turn, pid, "chat", request, "mcp")
     return _out({"project_id": pid, **resp})
@@ -74,7 +78,11 @@ async def create_project(request: str, ctx: Context) -> str:
 async def chat(project_id: int, message: str, ctx: Context) -> str:
     """Send your human's words (answers, reactions, new wishes) to the project's research agent. Returns its reply,
     the candidate changes, and questions you should pass on to your human. Takes up to ~90 s."""
-    _project(ctx, project_id)
+    u = _project(ctx, project_id)
+    from .api import turn_budget
+    why = turn_budget(u["id"])
+    if why:
+        return _out({"error": "limit", "message": why})
     try:
         return _out(await run_in_threadpool(run_turn, project_id, "chat", message, "mcp"))
     except TurnBusy as e:

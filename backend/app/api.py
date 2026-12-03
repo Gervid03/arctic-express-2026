@@ -33,7 +33,25 @@ def _own(user: dict, project_id: int) -> dict:
         raise HTTPException(404, str(e))
 
 
+def turn_budget(user_id: int) -> str | None:
+    """None if the user may start a turn; otherwise why not."""
+    from .db import one
+    day = services.now_day()
+    mine = one("""SELECT COUNT(*) AS n FROM turns t JOIN projects p ON p.id=t.project_id
+                  WHERE p.user_id=? AND t.started_at>=? AND t.trigger='chat'""", user_id, day)["n"]
+    if mine >= config.MAX_TURNS_PER_USER_PER_DAY:
+        return f"Demo limit: {config.MAX_TURNS_PER_USER_PER_DAY} messages per person per day. Come back tomorrow."
+    total = one("SELECT COUNT(*) AS n FROM turns WHERE started_at>=? AND trigger='chat'", day)["n"]
+    if total >= config.MAX_TURNS_PER_DAY:
+        return "The demo has reached today's limit. Try again tomorrow."
+    return None
+
+
 def _turn(project_id: int, message: str, channel: str) -> dict:
+    owner = services.project_owner(project_id)
+    why = turn_budget(owner)
+    if why:
+        raise HTTPException(429, why)
     try:
         return run_turn(project_id, "chat", message, channel)
     except TurnBusy as e:
@@ -62,6 +80,13 @@ class NewUser(BaseModel):
     name: str
 
 
+class Signup(BaseModel):
+    name: str | None = None
+
+
+_signups: dict[str, list[float]] = {}
+
+
 @router.get("/health")
 def health() -> dict:
     return {"ok": True, "build": BUILD, "monitors_in_use": services.monitors_in_use(), "model": config.MODEL,
@@ -77,6 +102,33 @@ def create_user(body: NewUser, x_admin_key: str | None = Header(default=None)) -
     return {"user_id": uid, "api_key": key}
 
 
+@router.post("/signup")
+def signup(body: Signup, request: Request) -> dict:
+    """Public demo sign-up: a fresh account and its API key, nothing else asked."""
+    if not config.OPEN_SIGNUP:
+        raise HTTPException(403, "sign-up is closed")
+    ip = request.headers.get("x-forwarded-for", request.client.host if request.client else "?").split(",")[0].strip()
+    now = _time.time()
+    recent = [t for t in _signups.get(ip, []) if now - t < 3600]
+    if len(recent) >= config.SIGNUPS_PER_IP_PER_HOUR:
+        raise HTTPException(429, "Too many new accounts from this address; use the one you have.")
+    _signups[ip] = recent + [now]
+    uid, key = services.create_user((body.name or "Guest").strip()[:60] or "Guest")
+    return {"user_id": uid, "api_key": key}
+
+
+@router.get("/me")
+def me(user: dict = Depends(current_user)) -> dict:
+    left = max(0, config.MAX_TURNS_PER_USER_PER_DAY - _used_today(user["id"]))
+    return {"user_id": user["id"], "name": user["name"], "messages_left_today": left}
+
+
+def _used_today(user_id: int) -> int:
+    from .db import one
+    return one("""SELECT COUNT(*) AS n FROM turns t JOIN projects p ON p.id=t.project_id
+                  WHERE p.user_id=? AND t.started_at>=? AND t.trigger='chat'""", user_id, services.now_day())["n"]
+
+
 @router.get("/projects")
 def list_projects(user: dict = Depends(current_user)) -> list[dict]:
     return services.list_projects(user["id"])
@@ -87,6 +139,9 @@ def create_project(body: NewProject, user: dict = Depends(current_user)) -> dict
     ch = billing.charge(user, "create_project")
     if not ch.ok:
         raise HTTPException(402, {"reason": ch.reason, "checkout_url": ch.checkout_url})
+    why = turn_budget(user["id"])
+    if why:
+        raise HTTPException(429, why)
     pid = services.create_project(user["id"], body.title or body.message[:60])
     return {"project_id": pid, **_turn(pid, body.message, "ui")}
 

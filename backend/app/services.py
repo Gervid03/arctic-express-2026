@@ -52,6 +52,17 @@ def list_projects(user_id: int) -> list[dict]:
            FROM projects p WHERE p.user_id=? ORDER BY p.updated_at DESC""", user_id)
 
 
+def now_day() -> str:
+    return now()[:10]
+
+
+def project_owner(project_id: int) -> int:
+    p = one("SELECT user_id FROM projects WHERE id=?", project_id)
+    if not p:
+        raise NotFound(f"project #{project_id}")
+    return p["user_id"]
+
+
 def touch(project_id: int) -> None:
     ex("UPDATE projects SET updated_at=? WHERE id=?", now(), project_id)
 

@@ -103,9 +103,14 @@
 <body>
 <div id="login" class="login" hidden>
   <h2 style="margin:0">Arctic Express</h2>
-  <p class="muted" style="margin:0">Paste your API key (from <code>scripts/seed.py</code>).</p>
-  <input id="keyIn" placeholder="ae_…" autocomplete="off">
-  <button class="btn" id="keyBtn">Sign in</button>
+  <p style="margin:0">Say what you want to buy, as vaguely as you like. A research agent searches real shops, learns
+    from your reactions, checks price histories for fake sales, and tracks what you keep. Your own AI agent can use it
+    too, over MCP.</p>
+  <input id="nameIn" placeholder="Your name (optional)" autocomplete="off">
+  <button class="btn" id="startBtn">Start</button>
+  <details><summary class="muted">I have a key</summary>
+    <div class="row" style="margin-top:8px"><input id="keyIn" placeholder="ae_…" autocomplete="off" style="flex:1"><button class="btn ghost" id="keyBtn">Sign in</button></div></details>
+  <p class="muted" style="margin:0">Sellers: <a href="/seller">sponsored offers →</a></p>
   <div class="err" id="loginErr"></div>
 </div>
 
@@ -119,7 +124,8 @@
     <div style="margin-top:auto" class="mcp">
       <div class="label">Your own agent (MCP)</div>
       <input id="mcpUrl" readonly onclick="this.select()">
-      <div class="muted" style="font-size:11px;margin-top:4px">Private link. <a href="#" id="logout">Sign out</a></div>
+      <div class="muted" style="font-size:11px;margin-top:4px">Private link: it is your key. <a href="#" id="logout">Sign out</a></div>
+      <div class="muted" style="font-size:11px" id="quota"></div>
     </div>
   </aside>
 
@@ -191,6 +197,7 @@ async function boot() {
   $("#login").hidden = true; $("#app").hidden = false;
   $("#mcpUrl").value = location.origin + "/mcp/?key=" + KEY;
   await loadProjects();
+  showQuota();
   const h = +location.hash.slice(1); if (h) openProject(h);
   setInterval(pollFeed, 20000);
   autoReload();
@@ -198,11 +205,24 @@ async function boot() {
   setInterval(() => { if (PID && SENT[PID]) { const pid = PID; api(`/projects/${pid}/messages`).then(ms => {
     const l = ms[ms.length - 1]; if (pid === PID && l && l.role !== "user") { delete SENT[pid]; renderMessages(); renderCandidates(); renderProject(); loadProjects(); } }).catch(() => {}); } }, 4000);
 }
+$("#startBtn").onclick = async () => {
+  $("#startBtn").disabled = true;
+  try {
+    const r = await fetch("/signup", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({name: $("#nameIn").value.trim() || null})});
+    const d = await r.json(); if (!r.ok) throw new Error(d.detail || r.status);
+    KEY = d.api_key; await boot();
+  } catch (e) { $("#loginErr").textContent = e.message; $("#startBtn").disabled = false; }
+};
 $("#keyBtn").onclick = () => { KEY = $("#keyIn").value.trim(); boot().catch(e => $("#loginErr").textContent = e.message); };
-$("#logout").onclick = e => { e.preventDefault(); localStorage.removeItem("ae_key"); location.reload(); };
+$("#logout").onclick = e => { e.preventDefault(); if (!confirm("Sign out? Keep your MCP link or key if you want this account back.")) return; localStorage.removeItem("ae_key"); location.href = "/"; };
 
 // ---------------------------------------------------------------- projects
+async function showQuota() {
+  const m = await api("/me").catch(() => null);
+  if (m) $("#quota").textContent = `${m.messages_left_today} messages left today (demo limit)`;
+}
 async function loadProjects() {
+  showQuota();
   const ps = await api("/projects");
   $("#plist").innerHTML = ps.map(p => `<button data-id="${p.id}" aria-current="${p.id === PID}">
     <span>${esc(p.title)}<br><span class="muted">${SENT[p.id] ? "researching…" : `${p.candidate_count} candidates · ${p.status}`}</span></span>
