@@ -1,0 +1,98 @@
+# Arctic Express server: API, payments, MCP (Part 3)
+
+REST API + MCP server + CREEM billing for the shopping-research marketplace.
+Part 1 (shopping agent / Keenable) and Part 2 (price tracker / Time Machine) plug in over HTTP;
+until they exist, built-in stubs return realistic data so the UI and demos work.
+
+## Run
+
+Requires Node.js 22+.
+
+```bash
+npm install
+cp .env.example .env
+npm run dev          # http://localhost:8787
+npm test
+```
+
+With no CREEM key the server runs in **fake mode**: checkout links open `/dev/checkout/:id`,
+where "Pay (test)" emits the same webhooks CREEM would. No accounts or network needed.
+
+## Architecture
+
+```
+web UI ──REST──┐                     ┌─> Part 1 agent  (AGENT_URL)   ─> Keenable
+               ├─> API (Hono) ───────┼─> Part 2 tracker (TRACKER_URL) ─> Keenable / Time Machine
+agents ──MCP───┘    │  entitlements  └─> CREEM (checkouts, subscriptions, customer credits)
+                    └─> Postgres (PGlite locally, Supabase in prod)
+```
+
+- `src/domain/entitlements.ts`: the only place tiers, plans and prices are defined.
+- `src/http/app.ts`: REST routes. `src/mcp/server.ts`: MCP tools call the same routes.
+- `src/billing/`: CREEM gateway (live + fake), product catalog, webhook processing.
+- `src/services/`: projects, wallet, sellers, tracking, billing, accounts.
+- `src/integrations/`: contracts and stubs for Part 1 and Part 2.
+
+## Who pays how
+
+A **project tier** (scout / hunter / concierge) is what one project can do.
+A **plan** (Free / Plus / Pro) is how many projects of each tier a human can have open at once (slots).
+
+| Plan | Price | Scout | Hunter | Concierge |
+|---|---|---|---|---|
+| Free | €0 | 3 | – | – |
+| Plus | €4.99/mo | unlimited | 3 | – |
+| Pro | €12.99/mo | unlimited | 10 | 3 |
+
+A higher slot can host a lower tier. Archiving a project frees its slot. On a downgrade, the newest
+projects are moved down until everything fits.
+
+| Customer | How | CREEM feature |
+|---|---|---|
+| Humans | Plan slots (above). | Subscriptions, upgrades with proration |
+| Agents | Use their human's slots; otherwise wallet credits per project: scout 10, hunter 30, concierge 80 (1 credit = €0.10). Upgrades charge the difference. A human tops up once (€20 = 200 credits) and sets a per-project spend limit. | One-time checkout + customer credits |
+| Sellers | €10 per 100 sponsored deliveries: 1 credit per (offer, project), labeled "Sponsored", never mixed into the ranking, never shown to concierge. | One-time checkout + customer credits |
+
+Effective project tier = `max(slot tier, tier bought with credits)`.
+
+Tracking limits keep costs bounded: hunter checks daily for 14 days (≤ 5 items), concierge twice a day
+for 60 days (≤ 10 items). Prices are hypotheses until Keenable costs are measured.
+
+## Agent friendliness
+
+- Discovery: `/llms.txt`, `/SKILL.md`, `/openapi.json`, `/api/pricing`, MCP at `/mcp`.
+- Keyless onboarding: `POST /api/agents/register` returns an API key and a `claim_url` for the human.
+- Structured errors: `{"error":{"code","message",...}}`. Locked features return **402** with
+  `required_tier` and `options` (wallet purchase or checkout link).
+- Structured clarifying `questions` the calling agent can answer via `answers`.
+- Provenance on every price (`source_url`, `captured_at`).
+- Signed callbacks to agents on price drops (`X-AE-Signature`, HMAC-SHA256).
+- Idempotent purchases (`Idempotency-Key` or per project+tier).
+- Activity log marks each action as human, agent or system.
+- Agents can't raise their own spend limit, change plans or issue keys (`human_required`).
+
+## CREEM setup (real sandbox)
+
+```bash
+npm run creem:setup -- --sandbox   # keyless test sandbox; writes key to .env, prints claim URL
+# or put CREEM_API_KEY=creem_test_... in .env and run: npm run creem:setup
+creem listen --forward-to http://localhost:8787/api/webhooks/creem   # local webhooks
+```
+
+Claim the sandbox store within 7 days (`.creem-claim.json`) or the key is deleted.
+
+## Contracts for Part 1 and Part 2
+
+- Agent: `POST {AGENT_URL}/chat`, body `AgentChatInput` → `AgentChatOutput` (`src/integrations/agent.ts`).
+- Tracker: `POST {TRACKER_URL}/history` and `/recheck` (`src/integrations/tracker.ts`).
+
+## Missed webhooks
+
+`POST /api/billing/payments/{id}/sync` pulls the checkout from CREEM and fulfils it if paid. Use it when
+webhooks cannot reach the server (local dev) or arrive late. A payment is fulfilled only once.
+
+## Not done yet
+
+- Real auth for humans (`/api/auth/login` is email-only, for the demo).
+- Rate limiting.
+- Verified against the real CREEM sandbox (only fake mode is tested so far).

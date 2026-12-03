@@ -1,0 +1,10 @@
+{
+  "base": "https://test-api.creem.io",
+  "createdAt": "2026-12-03T12:53:31.749Z",
+  "products": {
+    "wallet_credits_200": "prod_5xwolrSwMnRQkIgAFlsJ07",
+    "plan_plus_monthly": "prod_20jBzKYyNNBKfiqd3JQEuD",
+    "plan_pro_monthly": "prod_75uDZasLpqTUhm9BASzqjD",
+    "seller_credits_100": "prod_29GyOIjYmLbDVjZOu0CseG"
+  }
+}

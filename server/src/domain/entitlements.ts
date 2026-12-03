@@ -1,0 +1,156 @@
+/**
+ * Single source of truth for project tiers, human plans and prices.
+ * Read by the API, MCP, the shopping agent (budgets) and the tracker (intervals).
+ * Numbers are hypotheses until Part 1 measures real Keenable costs.
+ *
+ * Two separate ideas:
+ * - A project TIER (scout / hunter / concierge) is what one project can do.
+ * - A human PLAN (free / plus / pro) is how many projects of each tier can be open at once ("slots").
+ * Agents without slots buy a tier for a single project with wallet credits.
+ */
+
+export const TIERS = ["scout", "hunter", "concierge"] as const;
+export type Tier = (typeof TIERS)[number];
+
+export const PLANS = ["free", "plus", "pro"] as const;
+export type Plan = (typeof PLANS)[number];
+
+export interface TierEntitlements {
+  /** Max candidates kept per project. */
+  maxCandidates: number;
+  /** Max Keenable calls the agent may make per chat turn. */
+  searchBudget: number;
+  /** Max chat messages per project (null = unlimited). */
+  chatMessages: number | null;
+  /** Days of price history (Time Machine). 0 = locked. */
+  priceHistoryDays: number;
+  /** Price tracking; null = locked. */
+  tracking: { intervalHours: number; days: number; maxTracked: number } | null;
+  /** Agent callbacks (webhooks to the caller) on price events. */
+  callbacks: boolean;
+  /** Sponsored seller offers shown among candidates. */
+  sponsoredSlots: number;
+}
+
+export const ENTITLEMENTS: Record<Tier, TierEntitlements> = {
+  scout: {
+    maxCandidates: 10,
+    searchBudget: 20,
+    chatMessages: 15,
+    priceHistoryDays: 0,
+    tracking: null,
+    callbacks: false,
+    sponsoredSlots: 2,
+  },
+  hunter: {
+    maxCandidates: 30,
+    searchBudget: 60,
+    chatMessages: 100,
+    priceHistoryDays: 90,
+    // 14 checks × 5 items = 70 page reads per project, worst case.
+    tracking: { intervalHours: 24, days: 14, maxTracked: 5 },
+    callbacks: true,
+    sponsoredSlots: 1,
+  },
+  concierge: {
+    maxCandidates: 100,
+    searchBudget: 200,
+    chatMessages: null,
+    priceHistoryDays: 365,
+    // 120 checks × 10 items = 1,200 page reads per project, worst case.
+    tracking: { intervalHours: 12, days: 60, maxTracked: 10 },
+    callbacks: true,
+    sponsoredSlots: 0,
+  },
+};
+
+/** Slots per tier. null = unlimited, 0 = none. */
+export type Slots = Record<Tier, number | null>;
+
+export interface PlanInfo {
+  name: string;
+  slots: Slots;
+  priceCents: number;
+  productKey: "plan_plus_monthly" | "plan_pro_monthly" | null;
+}
+
+export const PLAN_INFO: Record<Plan, PlanInfo> = {
+  free: { name: "Free", slots: { scout: 3, hunter: 0, concierge: 0 }, priceCents: 0, productKey: null },
+  plus: { name: "Plus", slots: { scout: null, hunter: 3, concierge: 0 }, priceCents: 499, productKey: "plan_plus_monthly" },
+  pro: { name: "Pro", slots: { scout: null, hunter: 10, concierge: 3 }, priceCents: 1299, productKey: "plan_pro_monthly" },
+};
+
+/** Wallet price (credits) to unlock a tier for one project. 1 credit = €0.10. */
+export const TIER_CREDIT_PRICE: Record<Tier, number> = { scout: 10, hunter: 30, concierge: 80 };
+export const CREDIT_VALUE_CENTS = 10;
+
+export const tierRank = (t: Tier | null | undefined) => (t ? TIERS.indexOf(t) + 1 : 0);
+export const maxTier = (...ts: (Tier | null | undefined)[]): Tier | null =>
+  ts.reduce<Tier | null>((best, t) => (tierRank(t) > tierRank(best) ? (t as Tier) : best), null);
+
+/** Cheapest tier that satisfies a predicate. */
+export function minTierFor(pred: (e: TierEntitlements) => boolean): Tier | null {
+  return TIERS.find((t) => pred(ENTITLEMENTS[t])) ?? null;
+}
+
+/** Credits to go from what was already bought for this project to `target`. */
+export function upgradeCost(purchased: Tier | null, target: Tier): number {
+  return Math.max(0, TIER_CREDIT_PRICE[target] - (purchased ? TIER_CREDIT_PRICE[purchased] : 0));
+}
+
+/**
+ * Whether a set of slot-assigned projects fits a plan. A higher slot can host a
+ * lower-tier project, so for each level k: projects at tier ≥ k ≤ slots at tier ≥ k.
+ */
+export function fitsSlots(slots: Slots, assigned: Tier[]): boolean {
+  for (let k = 0; k < TIERS.length; k++) {
+    const higher = TIERS.slice(k);
+    const capacity = higher.reduce<number | null>((sum, t) => (sum === null || slots[t] === null ? null : sum + (slots[t] as number)), 0);
+    if (capacity === null) continue;
+    const used = assigned.filter((t) => higher.includes(t)).length;
+    if (used > capacity) return false;
+  }
+  return true;
+}
+
+/** Remaining slots per tier given what is in use (accounts for higher slots hosting lower tiers). */
+export function freeSlots(slots: Slots, assigned: Tier[]): Record<Tier, number | null> {
+  const out = {} as Record<Tier, number | null>;
+  for (const t of TIERS) {
+    const hosts = TIERS.slice(TIERS.indexOf(t));
+    // Unlimited if any slot type that can host this tier is unlimited.
+    if (hosts.some((x) => slots[x] === null)) {
+      out[t] = null;
+      continue;
+    }
+    const max = hosts.reduce((s, x) => s + (slots[x] as number), 0);
+    let n = 0;
+    while (n < max && fitsSlots(slots, [...assigned, ...Array<Tier>(n + 1).fill(t)])) n++;
+    out[t] = n;
+  }
+  return out;
+}
+
+/** Machine-readable pricing, served at GET /api/pricing. */
+export function pricingDocument() {
+  return {
+    currency: "EUR",
+    credit_value_cents: CREDIT_VALUE_CENTS,
+    tiers: TIERS.map((t) => ({ tier: t, wallet_price_credits: TIER_CREDIT_PRICE[t], entitlements: ENTITLEMENTS[t] })),
+    plans: PLANS.map((p) => ({
+      plan: p,
+      name: PLAN_INFO[p].name,
+      price_cents_per_month: PLAN_INFO[p].priceCents,
+      slots: PLAN_INFO[p].slots,
+      product: PLAN_INFO[p].productKey,
+    })),
+    how_to_pay: {
+      humans:
+        "Subscribe to a plan (POST /api/billing/checkout with product plan_plus_monthly or plan_pro_monthly). A plan gives slots: how many projects of each tier can be open at once. A higher slot can host a lower tier. Archiving a project frees its slot.",
+      agents:
+        "Agents use their human's slots. Without a free slot, buy a tier for one project with wallet credits (POST /api/projects/{id}/purchase). A human tops up the wallet once (product wallet_credits_200) and sets a per-project spend limit.",
+      effective_tier: "max(slot tier, tier bought with credits)",
+      slot_values: "null = unlimited",
+    },
+  };
+}
