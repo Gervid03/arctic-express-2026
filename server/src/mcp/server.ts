@@ -233,7 +233,7 @@ function buildServer(app: Hono<any>, ctx: Ctx, headerKey: string | undefined) {
     "get_checkout_link",
     {
       title: "Get a payment link for your human",
-      description: "CREEM checkout link to top up the wallet (wallet_credits_200) or subscribe to a plan with more slots (plan_plus_monthly, plan_pro_monthly). Give it to the user.",
+      description: "CREEM checkout link to top up the wallet (wallet_credits_200) or subscribe to a plan with more slots (plan_plus_monthly, plan_pro_monthly). Give the user short_url (a short link to the same checkout, easy to paste or read out); checkout_url is the full link.",
       inputSchema: { ...apiKey, product: z.enum(["wallet_credits_200", "plan_plus_monthly", "plan_pro_monthly"]) },
     },
     async (a) => call("POST", "/api/billing/checkout", a, { product: a.product }),

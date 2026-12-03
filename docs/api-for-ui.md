@@ -146,7 +146,10 @@ Render one button per option; clicking performs `call` as is.
 ### Plans and checkout
 - Pricing page: `GET /api/pricing` (tiers, plans with slots, credit prices).
 - Start a checkout: `POST /api/billing/checkout` `{"product": "plan_plus_monthly" | "plan_pro_monthly" | "wallet_credits_200"}`
-  → `{"payment_id", "checkout_url", "amount_cents"}`. Open `checkout_url` in a new tab.
+  → `{"payment_id", "checkout_url", "short_url", "amount_cents"}`. Open `checkout_url` in a new tab.
+  `short_url` (e.g. `http://localhost:8787/c/k3x9m2p`) goes to the same checkout: use it wherever a link is shown
+  as text or copied (a "Copy payment link" button, a QR code). It expires after 24 h; `GET /api/billing/payments/:id`
+  shows its click count under `link`.
   First-time Plus checkouts also return `"trial_days": 7, "due_today_cents": 0`: show "7 days free" on the button.
   During the trial `GET /api/me` has `account.plan_status: "trialing"` (the plan works as normal).
 - When the user comes back: `POST /api/billing/payments/:payment_id/sync`, then refetch `/api/me` and `/api/wallet`.

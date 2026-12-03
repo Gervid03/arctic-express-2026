@@ -269,6 +269,40 @@ describe("sellers: sponsored offers paid with credits", () => {
   });
 });
 
+describe("short links to checkouts", () => {
+  it("hands out a short link that redirects, counts clicks, and closes once paid", async () => {
+    const key = await human();
+    const agent = (await t.api("POST", "/api/api-keys", { key, body: { actor: "agent", label: "bot" } })).body.api_key;
+    const co = (await t.api("POST", "/api/billing/checkout", { key: agent, body: { product: "wallet_credits_200" } })).body;
+    expect(co.short_url).toMatch(/^http:\/\/test\.local\/c\/[2-9a-z]{7}$/);
+    expect(co.short_url.length).toBeLessThan(co.checkout_url.length + 10);
+    const path = new URL(co.short_url).pathname;
+
+    const r = await t.app.request(path);
+    expect(r.status).toBe(302);
+    expect(r.headers.get("location")).toBe(co.checkout_url);
+    await t.app.request(path.toUpperCase().replace("/C/", "/c/")); // codes are case-insensitive
+
+    const pay = (await t.api("GET", `/api/billing/payments/${co.payment_id}`, { key })).body;
+    expect(pay.link).toMatchObject({ short_url: co.short_url, clicks: 2, created_by: "agent" });
+
+    await t.pay(co.checkout_id);
+    const after = await t.app.request(path);
+    expect(after.status).toBe(200);
+    expect(await after.text()).toContain("Already paid");
+
+    expect((await t.app.request("/c/zzzzzzz")).status).toBe(404);
+  });
+
+  it("expires links", async () => {
+    const key = await human();
+    const co = (await t.api("POST", "/api/billing/checkout", { key, body: { product: "wallet_credits_200" } })).body;
+    const { shortLinks } = await import("../src/db/schema");
+    await t.ctx.db.update(shortLinks).set({ expiresAt: new Date(Date.now() - 1000) });
+    expect((await t.app.request(new URL(co.short_url).pathname)).status).toBe(410);
+  });
+});
+
 describe("tracking and callbacks", () => {
   it("detects a price drop on recheck and notifies", async () => {
     const key = await human();

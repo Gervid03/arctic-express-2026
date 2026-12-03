@@ -81,6 +81,9 @@ for 60 days (≤ 10 items). Prices are hypotheses until Keenable costs are measu
 - Idempotent purchases (`Idempotency-Key` or per project+tier).
 - Activity log marks each action as human, agent or system.
 - Agents can't raise their own spend limit, change plans or issue keys (`human_required`).
+- Every checkout also returns a `short_url` (`/c/k3x9m2p`): easy for an agent to paste in chat, send by SMS or
+  read out. No look-alike characters, 24 h expiry, clicks counted (`GET /api/billing/payments/{id}` → `link`),
+  and it shows "Already paid" once the checkout is done. CREEM's own short links have no API, so we issue our own.
 
 ## CREEM setup (real sandbox)
 

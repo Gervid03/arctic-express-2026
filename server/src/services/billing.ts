@@ -8,6 +8,7 @@ import { newId } from "../domain/ids";
 import { effectivePlan, requireHuman } from "./accounts";
 import { logActivity, type Caller, type Ctx } from "./context";
 import { reconcileSlots } from "./projects";
+import { createShortLink } from "./links";
 import { mySeller } from "./sellers";
 
 async function startCheckout(
@@ -21,6 +22,7 @@ async function startCheckout(
     successPath: string;
     email?: string | null;
     trialDays?: number;
+    createdBy?: "human" | "agent";
   },
 ) {
   const productId = ctx.catalog.productId(input.productKey, ctx.creem.mode === "fake");
@@ -41,11 +43,20 @@ async function startCheckout(
     productKey: input.productKey,
     creemCheckoutId: checkout.id,
   });
+  const link = await createShortLink(ctx, {
+    targetUrl: checkout.checkoutUrl,
+    accountId: input.accountId,
+    paymentId,
+    createdBy: input.createdBy,
+  });
   const spec = CATALOG[input.productKey];
   return {
     payment_id: paymentId,
     checkout_id: checkout.id,
     checkout_url: checkout.checkoutUrl,
+    // Same checkout, easier to hand over in chat, SMS or voice. Clicks are counted.
+    short_url: link.url,
+    short_url_expires_at: link.expiresAt.toISOString(),
     product: input.productKey,
     amount_cents: spec.priceCents * (input.units ?? 1),
     currency: spec.currency,
@@ -74,6 +85,7 @@ export async function createAccountCheckout(ctx: Ctx, caller: Caller, input: { p
     // The trial is for first-time subscribers only.
     const trialDays = account.creemSubscriptionId ? 0 : PLAN_INFO[plan].trialDays;
     return startCheckout(ctx, {
+      createdBy: caller.actor,
       productKey: key,
       accountId: account.id,
       trialDays,
@@ -83,6 +95,7 @@ export async function createAccountCheckout(ctx: Ctx, caller: Caller, input: { p
     });
   }
   return startCheckout(ctx, {
+    createdBy: caller.actor,
     productKey: key,
     accountId: account.id,
     metadata: { kind: "wallet_topup", account_id: account.id },
@@ -95,6 +108,7 @@ export async function createAccountCheckout(ctx: Ctx, caller: Caller, input: { p
 export async function createSellerCheckout(ctx: Ctx, caller: Caller, input: { units?: number }) {
   const seller = await mySeller(ctx, caller);
   return startCheckout(ctx, {
+    createdBy: caller.actor,
     productKey: "seller_credits_100",
     accountId: caller.account.id,
     sellerId: seller.id,

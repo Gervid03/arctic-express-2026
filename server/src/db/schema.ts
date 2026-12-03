@@ -267,6 +267,27 @@ export const offerImpressions = pgTable(
   (t) => [uniqueIndex("impressions_offer_project_uq").on(t.offerId, t.projectId)],
 );
 
+/**
+ * Short, human-friendly links (/c/:code) that redirect to a CREEM checkout.
+ * Agents hand these to their humans in chat, SMS or voice; clicks are counted.
+ */
+export const shortLinks = pgTable(
+  "short_links",
+  {
+    code: text("code").primaryKey(),
+    targetUrl: text("target_url").notNull(),
+    accountId: text("account_id").references(() => accounts.id, { onDelete: "cascade" }),
+    paymentId: text("payment_id").references(() => payments.id, { onDelete: "cascade" }),
+    createdBy: text("created_by").$type<"human" | "agent" | "system">().notNull().default("system"),
+    clicks: integer("clicks").notNull().default(0),
+    lastClickedAt: ts("last_clicked_at"),
+    expiresAt: ts("expires_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("short_links_payment_idx").on(t.paymentId)],
+);
+
+export type ShortLink = typeof shortLinks.$inferSelect;
 export type Account = typeof accounts.$inferSelect;
 export type ApiKey = typeof apiKeys.$inferSelect;
 export type Project = typeof projects.$inferSelect;

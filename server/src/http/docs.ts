@@ -58,7 +58,7 @@ Effective tier = max(slot tier, tier bought with wallet credits).
 Body: \`{"error":{"code":"payment_required" | "slot_unavailable","required_tier":"hunter","options":[...]}}\`
 1. Free slot? \`POST /api/projects/{id}/slot {"tier":"hunter"}\` (MCP: assign_slot). Free of charge.
 2. Wallet funded? \`POST /api/projects/{id}/purchase {"tier":"hunter"}\` (MCP: purchase_tier). Hunter 30 credits, concierge 80; upgrades charge the difference. No human needed, limited by the human's per-project spend limit.
-3. \`wallet_empty\` / \`insufficient_credits\`: get a link with \`POST /api/billing/checkout {"product":"wallet_credits_200"}\` (MCP: get_checkout_link) and give \`checkout_url\` to your human. Retry after they pay.
+3. \`wallet_empty\` / \`insufficient_credits\`: get a link with \`POST /api/billing/checkout {"product":"wallet_credits_200"}\` (MCP: get_checkout_link) and give \`short_url\` (a short link to the same checkout) to your human. Retry after they pay.
 4. \`budget_exceeded\`: ask your human to raise the limit.
 
 To open a project that is paid with credits from the start: \`POST /api/projects {"title":"...","tier":"hunter","pay_with":"wallet"}\`.
@@ -133,7 +133,8 @@ export function openApiDocument(base: string) {
         }),
       },
       "/api/billing/plan/change": { post: op("Change plan between plus and pro (prorated)", { ...authed, ...json({ plan: { enum: ["plus", "pro"] } }, ["plan"]) }) },
-      "/api/billing/payments/{id}": { get: op("Payment status", authed) },
+      "/api/billing/payments/{id}": { get: op("Payment status (+ short link clicks)", authed) },
+      "/c/{code}": { get: op("Short link: redirects to the CREEM checkout (410 when expired)") },
       "/api/billing/payments/{id}/sync": { post: op("Pull checkout status from CREEM and fulfil if paid", authed) },
       "/api/billing/plan/cancel": { post: op("Cancel plan at period end", authed) },
       "/api/billing/portal": { post: op("Link to CREEM's customer portal (invoices, payment method, cancel)", authed) },

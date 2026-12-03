@@ -25,6 +25,7 @@ import {
   setCandidateStatus,
   updateProject,
 } from "../services/projects";
+import { linkStats, resolveShortLink } from "../services/links";
 import { createOffer, createSeller, demandSummary, listOffers, mySeller, sellerDashboard, sellerView, updateOffer } from "../services/sellers";
 import { listNotifications, markNotificationRead, recheckProject, startTracking, stopTracking } from "../services/tracking";
 import { purchaseTier, walletView } from "../services/wallet";
@@ -105,6 +106,15 @@ export function createHttpApp(ctx: Ctx) {
       c.html(`<h1>Billing portal (fake)</h1><p>Customer ${c.req.param("customer").replace(/[^\w-]/g, "")}. In live mode this is CREEM's customer portal: invoices, payment method, cancel.</p>`),
     );
   }
+  // Short links to checkouts (/c/:code). Public: whoever has the link can pay.
+  app.get("/c/:code", async (c) => {
+    const r = await resolveShortLink(ctx, c.req.param("code"));
+    if (r.kind === "redirect") return c.redirect(r.url, 302);
+    if (r.kind === "paid") return c.html("<h1>Already paid</h1><p>This checkout is complete. Nothing more to do.</p>");
+    if (r.kind === "expired")
+      return c.html("<h1>Link expired</h1><p>Ask for a new payment link (your agent can call get_checkout_link again).</p>", 410);
+    return c.html("<h1>Link not found</h1>", 404);
+  });
   app.get("/billing/success", (c) => c.html("<h1>Payment received</h1><p>You can close this tab. Your agent can retry its request now.</p>"));
   app.get("/seller/success", (c) => c.html("<h1>Credits purchased</h1><p>Your sponsored offers are live.</p>"));
 
@@ -229,7 +239,10 @@ export function createHttpApp(ctx: Ctx) {
   });
   authed.post("/billing/plan/cancel", async (c) => c.json(await cancelPlan(ctx, c.get("caller"))));
   authed.post("/billing/portal", async (c) => c.json(await createPortalLink(ctx, c.get("caller"))));
-  authed.get("/billing/payments/:id", async (c) => c.json(await getPayment(ctx, c.get("caller"), c.req.param("id"))));
+  authed.get("/billing/payments/:id", async (c) => {
+    const p = await getPayment(ctx, c.get("caller"), c.req.param("id"));
+    return c.json({ ...p, link: await linkStats(ctx, p.id) });
+  });
   authed.post("/billing/payments/:id/sync", async (c) => c.json(await syncPayment(ctx, c.get("caller"), c.req.param("id"))));
 
   // Sellers
