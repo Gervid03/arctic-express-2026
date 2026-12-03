@@ -1,0 +1,5 @@
+# local data: SQLite database, Keenable response cache, test cache
+shopscout.db
+*.db-journal
+.cache/
+.pytest_cache/

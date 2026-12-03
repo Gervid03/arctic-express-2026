@@ -1,0 +1,22 @@
+{
+  "tok_alice_7f3k": {
+    "name": "Alice",
+    "country": "Finland",
+    "currency": "EUR",
+    "budget_eur": 120,
+    "shoe_size": "38",
+    "clothing_size": "S",
+    "favorite_brands": ["Arket", "COS", "Veja"],
+    "style": "minimalist, neutral colours, sustainable materials"
+  },
+  "tok_bob_9q2m": {
+    "name": "Bob",
+    "country": "Finland",
+    "currency": "EUR",
+    "budget_eur": 300,
+    "shoe_size": "44",
+    "clothing_size": "L",
+    "favorite_brands": ["Arc'teryx", "Salomon", "Fjallraven"],
+    "style": "outdoor, hiking, technical gear"
+  }
+}

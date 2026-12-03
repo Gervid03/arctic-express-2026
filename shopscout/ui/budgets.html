@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent Budgets</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{--bg:#F4F5F2;--line:#DADDD6;--line2:#C9CDC5;--ink:#15171A;--ink2:#3F443D;--mute:#5A5F57;--chip:#E4E7E1;
+        --surface:#fff;--grid:#ECEEEA;--accent:#257de0;--track:#cce3fd;
+        --good:#0aac23;--warning:#fbb315;--serious:#f18a59;--critical:#dc3c3d;--green:#0E7A62}
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif}
+  h1,h2,h3,.num{font-family:"Space Grotesk",Inter,sans-serif}
+  button,input,select{font:inherit;color:inherit}
+  button{cursor:pointer}
+  a{color:var(--green)}
+  .wrap{max-width:1180px;margin:0 auto;padding:28px clamp(16px,4vw,48px);display:flex;flex-direction:column;gap:20px}
+  .top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+  .logo{display:flex;align-items:center;gap:10px;font:700 19px "Space Grotesk",Inter,sans-serif;text-decoration:none;color:var(--ink)}
+  .logo i{width:32px;height:32px;border-radius:8px;background:var(--ink);display:grid;place-items:center}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .btn{border:1px solid var(--ink);background:var(--ink);color:#fff;border-radius:8px;padding:8px 13px;font-weight:600;font-size:14px}
+  .btn.ghost{background:#fff;color:var(--ink)}
+  .btn.small{padding:5px 10px;font-size:13px}
+  .btn:disabled{opacity:.5;cursor:wait}
+  .chip{font-size:12px;font-weight:600;color:var(--ink2);background:var(--chip);border-radius:999px;padding:4px 10px}
+  .chip.test{background:#E2F3EC;color:#0B5E4B}
+  .chip.live{background:#FBE9E0;color:#9A3412}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px}
+  .muted{color:var(--mute);font-size:13px}
+  .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+  .tile .label{font-size:13px;color:var(--mute)}
+  .tile .value{font:600 28px "Space Grotesk",Inter,sans-serif;line-height:1.2}
+  .meter{height:10px;border-radius:5px;background:var(--track);overflow:hidden}
+  .meter i{display:block;height:100%;border-radius:5px;background:var(--accent)}
+  .agents{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:16px}
+  .agent{display:flex;flex-direction:column;gap:14px}
+  .agent h2{margin:0;font-size:19px}
+  .status{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--ink2)}
+  .status svg{flex-shrink:0}
+  .bal{font:600 30px "Space Grotesk",Inter,sans-serif;line-height:1.1}
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .stat{background:var(--bg);border-radius:10px;padding:8px 10px;font-size:12px;color:var(--mute)}
+  .stat b{display:block;font:600 16px "Space Grotesk",Inter,sans-serif;color:var(--ink)}
+  .section-t{font-size:13px;font-weight:600;color:var(--ink2);margin:0 0 6px}
+  svg text{font-family:Inter,system-ui,sans-serif}
+  .colhit{cursor:default;outline:none}
+  .colhit:hover .col,.colhit:focus .col{fill:#1b64be}
+  .catrow{display:grid;grid-template-columns:minmax(110px,40%) 1fr auto;gap:8px;align-items:center;font-size:13px;padding:3px 0}
+  .catbar{height:12px;background:transparent;position:relative}
+  .catbar i{position:absolute;left:0;top:0;bottom:0;background:var(--accent);border-radius:0 4px 4px 0;min-width:2px}
+  .actions{display:flex;gap:8px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:12px}
+  .alert{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line)}
+  .alert:first-child{border-top:0}
+  .tip{position:fixed;pointer-events:none;background:var(--ink);color:#fff;border-radius:8px;padding:7px 10px;font-size:12px;z-index:9;display:none;white-space:nowrap}
+  .tip b{display:block;font-size:14px}
+  table{border-collapse:collapse;width:100%;font-size:13px}
+  th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
+  th{color:var(--mute);font-weight:600}
+  td.n{text-align:right;font-variant-numeric:tabular-nums}
+  details summary{cursor:pointer;font-weight:600}
+  form.move{display:flex;gap:8px;flex-wrap:wrap;align-items:end}
+  form.move label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600}
+  .txt{border:1px solid var(--line2);border-radius:8px;padding:8px 10px;background:#fff;font-weight:400;min-width:0}
+  .err{color:var(--critical)}
+  .toast{position:fixed;right:20px;bottom:20px;background:var(--ink);color:#fff;padding:12px 16px;border-radius:10px;display:none;z-index:9}
+  .sr{position:absolute;left:-9999px}
+  @media (max-width:420px){.agents{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <a class="logo" href="/"><i><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#7FE0C3" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg></i>ShopScout</a>
+    <div class="row"><span class="chip" id="mode">…</span><span class="muted" id="gen"></span>
+      <button class="btn ghost small" id="sync">Sync with Creem</button></div>
+  </div>
+
+  <div id="login" class="card" hidden>
+    <form id="loginForm" class="row">
+      <label for="adminKey" style="font-weight:600">Admin key</label>
+      <input id="adminKey" class="txt" type="password" autocomplete="off" style="flex:1;min-width:200px">
+      <button class="btn">Open dashboard</button>
+    </form>
+    <p class="muted" style="margin:8px 0 0">The ADMIN_KEY from the server's .env file.</p>
+  </div>
+
+  <div id="main" hidden style="display:flex;flex-direction:column;gap:20px">
+    <div>
+      <h1 style="margin:0;font-size:28px">Agent budgets</h1>
+      <div class="muted">Each agent spends from its own Creem credit account. Every paid Keenable call is debited with its task.</div>
+    </div>
+    <div class="card" style="display:flex;flex-direction:column;gap:14px">
+      <div class="tiles" id="tiles"></div>
+      <div>
+        <div class="row" style="justify-content:space-between"><span class="section-t">Allocated budget used</span><span class="muted" id="totalPct"></span></div>
+        <div class="meter" id="totalMeter" role="img"><i></i></div>
+      </div>
+    </div>
+    <div class="card" id="alertsCard"><h2 style="margin:0 0 6px;font-size:17px">Alerts</h2><div id="alerts"></div></div>
+    <div class="agents" id="agents"></div>
+    <div class="card">
+      <h2 style="margin:0 0 10px;font-size:17px">Move budget</h2>
+      <form class="move" id="moveForm">
+        <label>From<select class="txt" name="from" required></select></label>
+        <label>To<select class="txt" name="to" required></select></label>
+        <label>Amount (€)<input class="txt" name="eur" type="number" min="0.01" step="0.01" required style="width:110px"></label>
+        <label>Note<input class="txt" name="note" placeholder="why" style="width:180px"></label>
+        <button class="btn">Move</button>
+      </form>
+      <p class="muted" style="margin:8px 0 0">One atomic Creem transaction: debits one agent, credits the other. No real payment, no fees.</p>
+    </div>
+    <details class="card"><summary>Table view</summary><div id="table" style="overflow-x:auto;margin-top:10px"></div></details>
+  </div>
+</div>
+<div class="tip" id="tip" role="status"></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+const $ = (s, el=document) => el.querySelector(s);
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const eur = (v, d) => v == null ? "–" : "€" + Number(v).toLocaleString("en", {minimumFractionDigits: d ?? 2, maximumFractionDigits: d ?? 2});
+const eurSmall = v => v == null ? "–" : v !== 0 && Math.abs(v) < 0.01 ? "€" + Number(v).toFixed(4) : eur(v);
+const pct = v => v == null ? "–" : Math.round(v * 100) + "%";
+let KEY = new URLSearchParams(location.search).get("admin");
+try { KEY = KEY || sessionStorage.getItem("shopscout_admin"); } catch (e) {}
+
+function toast(t){ const el=$("#toast"); el.textContent=t; el.style.display="block"; clearTimeout(el._t); el._t=setTimeout(()=>el.style.display="none",3000); }
+async function api(path, body){
+  const r = await fetch(path, {method: body ? "POST" : "GET", headers: {"Content-Type":"application/json","X-Admin-Key": KEY || ""},
+    body: body ? JSON.stringify(body) : undefined});
+  const d = await r.json().catch(() => ({error: "Bad response"}));
+  if (r.status === 401){ showLogin(); throw new Error(d.error); }
+  if (!r.ok) throw new Error(d.error || r.statusText);
+  return d;
+}
+
+/* status: color + icon + label, never color alone */
+const STATUS = {
+  active: {c:"var(--good)", label:"Active", icon:'<path d="M3 7.5l2.5 2.5L11 4.5" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/>'},
+  frozen: {c:"var(--critical)", label:"Frozen", icon:'<path d="M5 4v6M9 4v6" stroke="#fff" stroke-width="2" stroke-linecap="round"/>'},
+  exhausted: {c:"var(--critical)", label:"Out of credits", icon:'<path d="M7 3.5v4M7 10v.5" stroke="#fff" stroke-width="2" stroke-linecap="round"/>'},
+  closed: {c:"var(--mute)", label:"Closed", icon:'<path d="M4.5 4.5l5 5M9.5 4.5l-5 5" stroke="#fff" stroke-width="2" stroke-linecap="round"/>'},
+};
+function statusBadge(s, reason){
+  const st = STATUS[s] || {c:"var(--mute)", label: s || "Not set up", icon:'<path d="M4 7h6" stroke="#fff" stroke-width="2" stroke-linecap="round"/>'};
+  return `<span class="status"><svg width="16" height="16" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="7" fill="${st.c}"/>${st.icon}</svg>${esc(st.label)}${reason?` <span class="muted" style="font-weight:400">· ${esc(reason)}</span>`:""}</span>`;
+}
+function meterColor(p){ return p == null ? "var(--accent)" : p >= 1 ? "var(--critical)" : p >= .8 ? "var(--warning)" : "var(--accent)"; }
+function meter(p){ return `<div class="meter" role="img" aria-label="${pct(p)} of budget used"><i style="width:${Math.min(100, (p||0)*100)}%;background:${meterColor(p)}"></i></div>`; }
+
+/* daily spend: one series, columns, hover/focus tooltip per column */
+function niceMax(v){ if (v <= 0) return 1; const e = Math.pow(10, Math.floor(Math.log10(v))); for (const m of [1,2,2.5,5,10]) if (m*e >= v) return m*e; return 10*e; }
+function columns(daily){
+  const W = 320, H = 120, L = 40, R = 6, T = 8, B = 20, n = daily.length;
+  const max = niceMax(Math.max(...daily.map(d => d.eur), 0));
+  const band = (W - L - R) / n, bw = Math.min(24, band - 2);
+  const y = v => T + (H - T - B) * (1 - v / max);
+  const fmt = v => v === 0 ? "€0" : max < 0.1 ? "€" + v.toFixed(3) : max < 10 ? "€" + v.toFixed(2) : "€" + Math.round(v);
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Daily spend, last ${n} days">`;
+  [0, max/2, max].forEach(t => { s += `<line x1="${L}" x2="${W-R}" y1="${y(t)}" y2="${y(t)}" stroke="var(--grid)" stroke-width="1"/><text x="${L-6}" y="${y(t)+4}" text-anchor="end" font-size="10" fill="var(--mute)">${fmt(t)}</text>`; });
+  daily.forEach((d, i) => {
+    const x = L + i*band + (band - bw)/2, top = y(d.eur), h = Math.max(0, y(0) - top);
+    const r = Math.min(4, h, bw/2);
+    const path = h > 0 ? `M${x},${y(0)} V${top+r} Q${x},${top} ${x+r},${top} H${x+bw-r} Q${x+bw},${top} ${x+bw},${top+r} V${y(0)} Z` : "";
+    s += `<g class="colhit" tabindex="0" data-tip="${esc(d.date)}|${esc(eurSmall(d.eur))}"><rect x="${L+i*band}" y="${T}" width="${band}" height="${H-T-B}" fill="transparent"/>${path?`<path class="col" d="${path}" fill="var(--accent)"/>`:""}</g>`;
+  });
+  s += `<line x1="${L}" x2="${W-R}" y1="${y(0)}" y2="${y(0)}" stroke="var(--line2)" stroke-width="1"/>`;
+  s += `<text x="${L}" y="${H-5}" font-size="10" fill="var(--mute)">${esc(daily[0].date.slice(5))}</text><text x="${W-R}" y="${H-5}" font-size="10" fill="var(--mute)" text-anchor="end">today</text></svg>`;
+  return s;
+}
+function categories(by){
+  const e = Object.entries(by); if (!e.length) return `<p class="muted" style="margin:0">No spend yet.</p>`;
+  const max = Math.max(...e.map(([,v]) => v));
+  return e.map(([k,v]) => `<div class="catrow" data-tip="${esc(k)}|${esc(eurSmall(v))}"><span>${esc(k.replace(/_/g," "))}</span><span class="catbar"><i style="width:${max ? v/max*100 : 0}%"></i></span><span class="num" style="font-weight:600">${esc(eurSmall(v))}</span></div>`).join("");
+}
+
+function agentCard(a){
+  const frozen = a.status === "frozen" || a.status === "exhausted";
+  const results = Object.entries(a.results).map(([k,v]) => `${v} ${k.replace(/_/g," ")}`).join(" · ") || "none yet";
+  return `<article class="card agent">
+    <div class="row" style="justify-content:space-between;align-items:flex-start">
+      <div><h2>${esc(a.agent)}</h2><div class="muted">${esc(a.about)}</div></div>${statusBadge(a.status, a.status_reason)}</div>
+    <div>
+      <div class="row" style="justify-content:space-between;align-items:baseline"><span class="bal">${eur(a.balance_eur)}</span><span class="muted">left of ${eur(a.allocated_eur)}</span></div>
+      <div style="margin-top:8px">${meter(a.used_pct)}</div>
+      <div class="muted" style="margin-top:4px">${pct(a.used_pct)} used · ${eurSmall(a.spent_eur)} spent${a.pending.count?` · ${a.pending.count} debits waiting to post`:""}${a.unbilled_eur?` · <span class="err">${eurSmall(a.unbilled_eur)} spent but rejected by Creem</span>`:""}</div>
+    </div>
+    <div class="stats">
+      <div class="stat">Daily spend<b>${eurSmall(a.daily_avg_eur)}</b>7-day average</div>
+      <div class="stat">Days left<b>${a.days_left == null ? "–" : a.days_left > 999 ? "999+" : Math.floor(a.days_left)}</b>at that rate</div>
+      <div class="stat">Cost per result<b>${eurSmall(a.cost_per_result_eur)}</b>${a.results_total} results</div>
+    </div>
+    <div><p class="section-t">Daily spend, last 14 days</p>${columns(a.daily)}</div>
+    <div><p class="section-t">Spend by category</p>${categories(a.by_category)}</div>
+    <div class="muted">Results: ${esc(results)} · ${a.calls} paid Keenable calls${a.reversal_pct?` · ${pct(a.reversal_pct)} reversed`:""}</div>
+    ${a.account_id ? `<div class="actions">
+      <button class="btn ghost small" data-act="${frozen ? "unfreeze" : "freeze"}" data-agent="${esc(a.agent)}">${frozen ? "Unfreeze" : "Freeze"}</button>
+      <button class="btn ghost small" data-act="topup" data-agent="${esc(a.agent)}">Add budget</button>
+      <span class="muted" style="margin-left:auto;align-self:center">${esc(a.account_id)}</span></div>`
+    : `<div class="actions muted">Not set up yet. Run <code>python scripts/setup_creem.py</code>.</div>`}
+  </article>`;
+}
+
+function render(d){
+  const m = $("#mode"); m.textContent = d.mode.startsWith("off") ? "Wallets " + d.mode : "Creem " + d.mode.toUpperCase();
+  m.className = "chip " + (d.mode === "test" ? "test" : d.mode === "live" ? "live" : "");
+  $("#gen").textContent = "updated " + d.generated;
+  const left = d.allocated_eur - d.spent_eur, usedPct = d.allocated_eur ? d.spent_eur / d.allocated_eur : null;
+  $("#tiles").innerHTML = [["Total budget", eur(d.total_budget_eur, 0)], ["Allocated to agents", eur(d.allocated_eur)],
+    ["Spent", eurSmall(d.spent_eur)], ["Left in wallets", eur(left)], ["Unallocated", eur(d.total_budget_eur - d.allocated_eur)]]
+    .map(([l,v]) => `<div class="tile"><div class="label">${l}</div><div class="value">${v}</div></div>`).join("");
+  $("#totalPct").textContent = pct(usedPct);
+  $("#totalMeter").outerHTML = `<div id="totalMeter">${meter(usedPct)}</div>`;
+  $("#alertsCard").hidden = !d.alerts.length;
+  $("#alerts").innerHTML = d.alerts.map(a => {
+    const sev = a.level === "50%" ? "warning" : a.level === "80%" ? "serious" : "critical";
+    return `<div class="alert"><svg width="16" height="16" viewBox="0 0 14 14" aria-hidden="true" style="margin-top:3px"><path d="M7 1L13.5 12.5H.5Z" fill="var(--${sev})"/><path d="M7 5v3.5M7 10.3v.2" stroke="#15171A" stroke-width="1.5" stroke-linecap="round"/></svg>
+      <div><b>${esc(a.message)}</b><div class="muted">${esc(a.level)} · ${esc(a.period)} · ${esc(a.created)}</div></div></div>`; }).join("");
+  $("#agents").innerHTML = d.agents.map(agentCard).join("");
+  const opts = d.agents.filter(a => a.account_id).map(a => `<option>${esc(a.agent)}</option>`).join("");
+  $("#moveForm").from.innerHTML = opts; $("#moveForm").to.innerHTML = opts;
+  if ($("#moveForm").to.options.length > 1) $("#moveForm").to.selectedIndex = 1;
+  const days = d.agents[0] ? d.agents[0].daily.map(x => x.date) : [];
+  $("#table").innerHTML = `<table><thead><tr><th>Agent</th><th>Status</th><th class="n">Allocated</th><th class="n">Spent</th><th class="n">Balance</th><th class="n">Cost/result</th>${days.map(x=>`<th class="n">${esc(x.slice(5))}</th>`).join("")}</tr></thead><tbody>
+    ${d.agents.map(a => `<tr><td>${esc(a.agent)}</td><td>${esc(a.status)}</td><td class="n">${eur(a.allocated_eur)}</td><td class="n">${eurSmall(a.spent_eur)}</td><td class="n">${eur(a.balance_eur)}</td><td class="n">${eurSmall(a.cost_per_result_eur)}</td>${a.daily.map(x=>`<td class="n">${eurSmall(x.eur)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+}
+
+/* tooltips: hover and keyboard focus */
+const tip = $("#tip");
+function showTip(el, x, y){ const [l, v] = el.dataset.tip.split("|"); tip.replaceChildren(); const b = document.createElement("b"); b.textContent = v; tip.append(b, document.createTextNode(l)); tip.style.display = "block";
+  tip.style.left = Math.min(x + 12, innerWidth - tip.offsetWidth - 8) + "px"; tip.style.top = (y - tip.offsetHeight - 10) + "px"; }
+document.addEventListener("pointermove", e => { const el = e.target.closest("[data-tip]"); el ? showTip(el, e.clientX, e.clientY) : tip.style.display = "none"; });
+document.addEventListener("focusin", e => { const el = e.target.closest("[data-tip]"); if (el){ const r = el.getBoundingClientRect(); showTip(el, r.left + r.width/2, r.top); } });
+document.addEventListener("focusout", () => tip.style.display = "none");
+
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-act]"); if (!b) return;
+  const agent = b.dataset.agent, act = b.dataset.act;
+  try {
+    if (act === "topup"){
+      const v = prompt(`Add budget to ${agent} (€):`); if (!v) return;
+      b.disabled = true; await api(`/api/budgets/${encodeURIComponent(agent)}/allocate`, {eur: +v, label: "topup-" + Date.now()}); toast(`Added €${v} to ${agent}`);
+    } else {
+      if (act === "freeze" && !confirm(`Freeze ${agent}? It stops spending until unfrozen.`)) return;
+      b.disabled = true; await api(`/api/budgets/${encodeURIComponent(agent)}/${act}`, {}); toast(`${agent} ${act === "freeze" ? "frozen" : "unfrozen"}`);
+    }
+    load();
+  } catch (err) { toast(err.message); } finally { b.disabled = false; }
+});
+$("#moveForm").onsubmit = async e => {
+  e.preventDefault(); const f = e.target;
+  if (f.from.value === f.to.value) return toast("Pick two different agents.");
+  try { await api("/api/budgets/transfer", {from: f.from.value, to: f.to.value, eur: +f.eur.value, note: f.note.value}); toast("Budget moved"); f.eur.value = ""; f.note.value = ""; load(); }
+  catch (err) { toast(err.message); }
+};
+$("#sync").onclick = async e => { e.target.disabled = true; try { const r = await api("/api/budgets/sync", {}); toast(`Synced: ${r.posted} debits posted, ${r.synced} new entries`); load(); } catch (err) { toast(err.message); } finally { e.target.disabled = false; } };
+
+function showLogin(){ $("#login").hidden = false; $("#main").hidden = true; $("#adminKey").focus(); }
+$("#loginForm").onsubmit = e => { e.preventDefault(); KEY = $("#adminKey").value.trim(); try { sessionStorage.setItem("shopscout_admin", KEY); } catch (e) {} load(); };
+async function load(){
+  if (!KEY) return showLogin();
+  try { const d = await api("/api/budgets"); $("#login").hidden = true; $("#main").hidden = false; render(d); }
+  catch (err) { if ($("#login").hidden) toast(err.message); }
+}
+load();
+setInterval(() => { if (!document.hidden && KEY) load(); }, 30000);
+if (new URLSearchParams(location.search).has("admin")) history.replaceState(null, "", "/budgets");
+</script>
+</body>
+</html>

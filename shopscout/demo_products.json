@@ -1,0 +1,7 @@
+{
+  "_comment": "Replace with 3-5 real product page URLs you'll use in the demo. Run scripts/prewarm.py to cache them.",
+  "urls": [
+    "https://www.example-shop.com/product/veja-campo-white",
+    "https://www.example-shop.com/product/salomon-xa-pro-3d"
+  ]
+}
