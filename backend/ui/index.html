@@ -27,6 +27,11 @@
   .btn.ghost{background:#fff;color:var(--ink)}
   .btn.small{padding:4px 9px;font-size:13px}
   .btn:disabled{opacity:.45;cursor:wait}
+  .paywall{margin-top:12px;background:#fff;border:1px solid var(--line2);border-radius:12px;padding:14px 16px;color:var(--ink)}
+  .paywall h4{margin:0 0 6px;font-size:15px}
+  .paywall p{margin:0 0 10px;font-size:14px;color:var(--ink2)}
+  .paywall .row{gap:8px;flex-wrap:wrap}
+  .paywall .fine{font-size:12px;color:var(--mute);margin-top:8px}
   .muted{color:var(--mute);font-size:13px}
   main{min-width:0}
   .proj{display:grid;grid-template-columns:minmax(320px,420px) 1fr;height:100vh}
@@ -183,7 +188,10 @@ const SENT = {};  // pid -> time a message was sent from this page (the reply is
 async function api(path, opts = {}) {
   const r = await fetch(path, {...opts, headers: {"Content-Type": "application/json", "Authorization": "Bearer " + KEY, ...(opts.headers || {})}});
   const t = await r.text(); let d; try { d = JSON.parse(t) } catch { d = t }
-  if (!r.ok) throw new Error((d && d.detail) ? (typeof d.detail === "string" ? d.detail : JSON.stringify(d.detail)) : r.status + " " + t);
+  if (!r.ok) {
+    const e = new Error((d && d.detail) ? (typeof d.detail === "string" ? d.detail : (d.detail.reason || JSON.stringify(d.detail))) : r.status + " " + t);
+    e.status = r.status; e.detail = d && d.detail; throw e;
+  }
   return d;
 }
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -237,9 +245,29 @@ $("#newGo").onclick = async () => {
   const req = api("/projects", {method: "POST", body: JSON.stringify({message: m})});
   setTimeout(loadProjects, 800);  // the project exists at once; show it in the list
   try { const r = await req; if (PID === null && !$("#newView").hidden) await openProject(r.project_id); else loadProjects(); }
-  catch (e) { $("#newErr").textContent = e.message; $("#newIn").value = m; }
+  catch (e) {
+    $("#newIn").value = m;
+    if (e.status === 402 && e.detail && e.detail.checkout_url) showPaywall(e.detail);
+    else $("#newErr").textContent = e.message;
+  }
   finally { clearInterval(tick); $("#newWait").textContent = ""; $("#newGo").disabled = false; CREATING = false; }
 };
+
+// 402 from the plan check: the user's plan is full. Pay through CREEM, then press Start again.
+function showPaywall(d) {
+  const price = d.price_cents != null ? eur(d.price_cents) + "/month" : "";
+  const trial = d.trial_days ? `${d.trial_days} days free, then ${price}` : price;
+  $("#newErr").innerHTML = `<div class="paywall">
+    <h4>Your ${esc(d.plan_name || "current")} plan is full (${esc(d.active_projects)} of ${esc(d.limit)} active projects)</h4>
+    <p>${esc(d.reason || "Upgrade to keep researching.")}</p>
+    <div class="row">
+      <a class="btn" href="${esc(d.checkout_url)}" target="_blank" rel="noopener" id="payPlus">Upgrade to Plus · ${esc(trial)}</a>
+      <button class="btn ghost" id="payDone">I've paid, start my project</button>
+    </div>
+    <div class="fine">Secure checkout by CREEM${d.short_url ? ` · share link: <code>${esc(d.short_url)}</code>` : ""}. Test card 4111 1111 1111 1111.</div>
+  </div>`;
+  $("#payDone").onclick = () => { $("#newErr").innerHTML = ""; $("#newGo").click(); };
+}
 
 async function openProject(id) {
   PID = id; location.hash = id;

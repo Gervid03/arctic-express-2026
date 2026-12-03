@@ -64,7 +64,9 @@ async def create_project(request: str, ctx: Context) -> str:
     u = _user(ctx)
     ch = billing.charge(u, "create_project")
     if not ch.ok:
-        return _out({"error": "payment_required", "checkout_url": ch.checkout_url, "reason": ch.reason})
+        return _out({"error": "payment_required", "checkout_url": ch.checkout_url, "reason": ch.reason,
+                     "short_url": ch.details.get("short_url"),
+                     "next": "Give your human short_url to pay, then call create_project again."})
     from .api import turn_budget
     why = turn_budget(u["id"])
     if why:

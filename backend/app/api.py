@@ -138,7 +138,7 @@ def list_projects(user: dict = Depends(current_user)) -> list[dict]:
 def create_project(body: NewProject, user: dict = Depends(current_user)) -> dict:
     ch = billing.charge(user, "create_project")
     if not ch.ok:
-        raise HTTPException(402, {"reason": ch.reason, "checkout_url": ch.checkout_url})
+        raise HTTPException(402, {"reason": ch.reason, "checkout_url": ch.checkout_url, **ch.details})
     why = turn_budget(user["id"])
     if why:
         raise HTTPException(429, why)

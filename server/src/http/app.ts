@@ -26,6 +26,7 @@ import {
   updateProject,
 } from "../services/projects";
 import { linkStats, resolveShortLink } from "../services/links";
+import { checkShopper } from "../services/shopper";
 import { sponsoredForExternal } from "../services/ads-bridge";
 import { createOffer, createSeller, demandSummary, listOffers, mySeller, sellerDashboard, sellerView, updateOffer } from "../services/sellers";
 import { listNotifications, markNotificationRead, recheckProject, startTracking, stopTracking } from "../services/tracking";
@@ -79,6 +80,13 @@ export function createHttpApp(ctx: Ctx) {
     const key = process.env.ADS_INTERNAL_KEY;
     if (!key || c.req.header("x-internal-key") !== key) return c.json({ error: { code: "forbidden", message: "internal key required" } }, 403);
     return c.json({ sponsored: await sponsoredForExternal(ctx, await body(c)) });
+  });
+
+  // Service-to-service: may this backend/ shopper open another project? If not, a CREEM checkout link.
+  app.post("/internal/entitlements/check", async (c) => {
+    const key = process.env.ADS_INTERNAL_KEY;
+    if (!key || c.req.header("x-internal-key") !== key) return c.json({ error: { code: "forbidden", message: "internal key required" } }, 403);
+    return c.json(await checkShopper(ctx, await body(c)));
   });
 
   app.post("/api/webhooks/creem", async (c) => {

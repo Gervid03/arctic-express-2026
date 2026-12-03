@@ -138,3 +138,24 @@ def test_signup_and_caps(api):
         assert TestClient(app).post("/signup", json={}).status_code == 429
     finally:
         config.SIGNUPS_PER_IP_PER_HOUR = old_ip
+
+
+def test_billing_fail_open_and_402(monkeypatch):
+    """create_project: unreachable ads server → allowed; a full plan → 402 with the checkout link."""
+    import httpx
+    from app import billing, config
+
+    user = {"id": 1, "name": "x"}
+    monkeypatch.setattr(config, "ADS_SERVER_URL", "")
+    assert billing.charge(user, "create_project").ok  # not configured
+    monkeypatch.setattr(config, "ADS_SERVER_URL", "http://127.0.0.1:9")
+    monkeypatch.setattr(config, "ADS_INTERNAL_KEY", "k")
+    assert billing.charge(user, "create_project").ok  # unreachable → fail open
+
+    class R:
+        def raise_for_status(self): pass
+        def json(self): return {"ok": False, "reason": "full", "checkout_url": "https://c", "short_url": "s"}
+    monkeypatch.setattr(httpx, "post", lambda *a, **k: R())
+    ch = billing.charge(user, "create_project")
+    assert not ch.ok and ch.checkout_url == "https://c" and ch.details["short_url"] == "s"
+    assert billing.charge(user, "chat").ok  # only create_project is gated
