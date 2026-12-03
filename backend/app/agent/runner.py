@@ -406,16 +406,19 @@ class Turn:
             return safe("add_note", {"product_id": product_id}, run)
 
         @beta_tool
-        def update_brief(text: str, category: str | None = None) -> str:
+        def update_brief(text: str, category: str | None = None, title: str | None = None) -> str:
             """Replace the project's one-paragraph summary of what the person seems to want.
 
             Args:
                 text: The new brief.
                 category: The product category as one lowercase singular noun ("jacket", "socks", "ram", "laptop"), once known.
+                title: The project's name in their list, 2-5 plain words ("Comfortable train headphones"). Give one
+                    on your first turn, and again when the search changes what it is about.
             """
             def run():
-                ex("UPDATE projects SET brief=?, category=COALESCE(?, category), updated_at=? WHERE id=?",
-                   text, category.strip().lower() if category else None, now(), t.project_id)
+                name = " ".join((title or "").split())[:60] or None
+                ex("UPDATE projects SET brief=?, category=COALESCE(?, category), title=COALESCE(?, title), updated_at=? "
+                   "WHERE id=?", text, category.strip().lower() if category else None, name, now(), t.project_id)
                 return {"ok": True}
             return safe("update_brief", {}, run)
 

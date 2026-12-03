@@ -142,7 +142,9 @@ def create_project(body: NewProject, user: dict = Depends(current_user)) -> dict
     why = turn_budget(user["id"])
     if why:
         raise HTTPException(429, why)
-    pid = services.create_project(user["id"], body.title or body.message[:60])
+    # until the agent names it (update_brief's title): the message, cut at a word, never mid-word ("…ears af")
+    m = " ".join(body.message.split())
+    pid = services.create_project(user["id"], body.title or (m if len(m) <= 48 else m[:48].rsplit(" ", 1)[0] + "…"))
     return {"project_id": pid, **_turn(pid, body.message, "ui")}
 
 
