@@ -48,6 +48,24 @@ drop on cue, so the live drop happens on **our own test product page**: change i
 Auto-checkout at third-party shops (forms, stored cards) is the riskiest part to build and the demo doesn't need
 it: the OK hands over the cart link.
 
+### The special feature (options, 3.12 ~10:00)
+1. **Deal verdicts sold to other agents (pick).** Every wish we track builds a verified price history (page
+   monitor versions, the 30-day prior price, Keenable Time Machine for older captures). We sell that as a paid
+   tool, *"is €129 for these boots a real deal?"* → verdict, evidence, price history, sources. Shopping agents
+   (Claude, ChatGPT, anyone's) call it over MCP and pay per call from **CREEM credits**; at zero they get a CREEM
+   checkout link to hand their human, and carry on after the webhook. Two customers on two CREEM flows: people pay
+   a share of the saving, machines pay per verdict. Pitch: *every wish is a sensor; the network of wishes is the
+   product.* Demo: a second agent asks about a price mid-chat, runs out of credits, the human pays with `4111…`,
+   the verdict arrives.
+2. **Wait or buy now, with a price shield.** For a deadline ("by Friday"), the agent estimates the chance of a drop
+   before the deadline from the price history and says wait or buy. Buy now → it keeps watching through the EU
+   14-day withdrawal window and tells you to claim the shop's price match or return and rebuy if the price drops.
+   The shield's fee is **priced per item from that item's volatility** and created live as a CREEM product and
+   checkout by the agent. Most "pricing science"; the fee logic needs care to read as fair.
+3. **Auto-buy with a pre-approved limit, where CREEM sells it.** "If it's ≤ €X, just buy it": for digital goods
+   sold through CREEM the agent completes the purchase and gets the licence key back. Only real if CREEM's
+   marketplace is reachable from a sandbox today (ask at 10:30).
+
 ## CREEM's three ideas (inspiration, not expectations)
 1. **Pricing Lab.** Take a product idea or URL, find the closest competitors with Keenable Search, turn their
    pricing pages into one sourced table with Keenable SELECT, show how those prices changed with Time Machine,
